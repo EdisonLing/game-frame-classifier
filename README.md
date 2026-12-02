@@ -4,6 +4,17 @@ CNN that maps a single gameplay frame to a game label (or **unknown**). Target g
 
 Menus and HUD stay in the data (they are still gameplay). Non-game junk (lobby, desktop, and similar) is out of scope for the game classes and may be dropped in cleaning and/or labeled **unknown** at inference.
 
+## Dataset at a glance
+
+| Metric | Amount |
+|---|---:|
+| Video clips processed | 1,010 |
+| Video footage processed | 7,653.5 minutes (127.6 hours) |
+| Frame samples before cleaning | 92,776 |
+| Frame samples kept after cleaning | 67,980 |
+
+These counts come from the November 22, 2026 dataset build.
+
 ## The trained model
 
 Most of this repo is data tooling (extract, clean, quality tiers, splits). The **trained model** itself is a single-frame image classifier:
@@ -122,3 +133,18 @@ Other titles get the same two-column treatment when I add clips for them.
 - [Frame Export Kit](docs/roadmap/tools/frame-export-kit.md) · [Ingest pack](docs/roadmap/tools/ingest-pack.md)
 - [Project roadmap](docs/roadmap/ROADMAP.md)
 - [Design decisions](docs/design-decisions.md)
+
+## Appendix: Dataset by class
+
+| Class | Video clips | Video minutes | Frame samples kept | Source labels |
+|---|---:|---:|---:|---:|
+| Valorant | 269 | 373.6 | 4,005 | 12 |
+| League of Legends | 207 | 1,303.1 | 11,778 | 9 |
+| CS2 | 128 | 581.3 | 4,842 | 10 |
+| Minecraft | 69 | 1,407.1 | 11,081 | 14 |
+| Overwatch 2 | 117 | 1,282.5 | 13,663 | 23 |
+| Marvel Rivals | 67 | 1,345.5 | 14,521 | 52 |
+| Other | 153 | 1,360.4 | 8,090 | 22 |
+| **Total** | **1,010** | **7,653.5** | **67,980** | **123** |
+
+Video counts and durations cover recordings. Frame and source label counts also include standalone screenshots. A source label identifies a group of recordings or images and can cover more than one class. The total counts each label once across the dataset.
