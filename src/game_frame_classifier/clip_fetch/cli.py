@@ -17,7 +17,7 @@ from .links import CONTENT_TYPES, parse_content_type, parse_game_field, read_lin
 from .sample import DEFAULT_MAX_TIME_H, DEFAULT_RECENCY_BIAS, run_sample
 from .users import tag_uploader, validate_source
 
-__version__ = "1.3.0"
+__version__ = "1.7.1"
 
 AskFn = Callable[[str], str]
 
@@ -26,9 +26,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="gfc-fetch-clips",
         description=(
-            "Download Medal and YouTube clip links into data/incoming_clips/<source>/. "
+            "Download clip links from various sources into data/incoming_clips/<source>/. "
             "Automatic sources from uploaders/channels by default; --source overrides. "
-            "List a YouTube channel with --list-channel; sample with --channel; "
+            "List an uploader's videos with --list-channel; sample with --channel; "
             "tag a channel with --tag-uploader."
         ),
     )
@@ -38,18 +38,37 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="*",
         help="Links file(s) or folder(s) of *.txt",
     )
-    p.add_argument(
+    channels = p.add_mutually_exclusive_group()
+    channels.add_argument(
         "--channel",
         default=None,
         metavar="URL",
-        help="Sample videos from a YouTube channel by time budget (needs no links file)",
+        help="Sample videos from an uploader by time budget (needs no links file)",
     )
-    p.add_argument(
+    channels.add_argument(
+        "--channel-queue",
+        type=Path,
+        metavar="SHORTLIST_STATE",
+        help="Review approved channels together and download the selections serially",
+    )
+    channels.add_argument(
+        "--link-review",
+        type=Path,
+        metavar="LINKS_FILE",
+        help="Preview individual video links and playlists from a file (requires --game)",
+    )
+    budget = p.add_mutually_exclusive_group()
+    budget.add_argument(
         "--max-time",
         type=float,
         default=DEFAULT_MAX_TIME_H,
         metavar="H",
         help=f"Hours to sample (default {DEFAULT_MAX_TIME_H:g}); with --channel",
+    )
+    budget.add_argument(
+        "--uncapped",
+        action="store_true",
+        help="With --channel: select videos in the preview without a time limit",
     )
     p.add_argument(
         "--mode",
@@ -85,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--list-channel",
         default=None,
         metavar="URL",
-        help="List a YouTube channel's videos into a links file (no download)",
+        help="List an uploader's videos into a links file (no download)",
     )
     p.add_argument(
         "--tag-uploader",
@@ -131,7 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--users",
         type=Path,
         default=None,
-        help="Uploader file (default data/clip_links/medal_users.csv)",
+        help="Override the local uploader registry",
     )
     p.add_argument("--data-root", type=Path, default=Path("data"), help="Data root (default data)")
     p.add_argument("--pause-s", type=float, default=3.0, help="Seconds between requests (default 3)")
@@ -218,7 +237,53 @@ def main(argv: list[str] | None = None) -> int:
     data_root = Path(args.data_root)
     users_path = Path(args.users) if args.users else data_root / "clip_links" / "medal_users.csv"
 
+    if args.link_review is not None:
+        if (args.links or args.tag_uploader or args.list_channel or args.no_preview
+                or args.uncapped or args.mode != "new" or args.dry_run or args.sort
+                or args.content_type or args.note or args.out or args.seed is not None
+                or args.recency_bias != DEFAULT_RECENCY_BIAS or not args.game):
+            print("error: --link-review needs --game and an interactive preview", file=sys.stderr)
+            return 2
+        if importlib.util.find_spec("yt_dlp") is None:
+            print("install the fetch extra: pip install yt-dlp", file=sys.stderr)
+            return 2
+        from .link_preview import run_link_review
+
+        code, summary = run_link_review(
+            args.link_review, game=args.game, data_root=data_root, users_path=users_path,
+            budget_h=args.max_time, pause_s=args.pause_s,
+        )
+        print_summary(summary)
+        if summary.by_status["ok"]:
+            print_next_sort_step(data_root / "incoming_clips", data_root, summary)
+        return code
+
+    if args.channel_queue is not None:
+        if (
+            args.links or args.tag_uploader or args.list_channel or args.no_preview
+            or args.uncapped or args.mode != "new" or args.dry_run or args.sort
+            or args.game or args.content_type or args.note or args.out or args.seed is not None
+            or args.max_time != DEFAULT_MAX_TIME_H or args.recency_bias != DEFAULT_RECENCY_BIAS
+        ):
+            print("error: --channel-queue takes its channel options from the shortlist", file=sys.stderr)
+            return 2
+        if importlib.util.find_spec("yt_dlp") is None:
+            print("install the fetch extra: pip install yt-dlp", file=sys.stderr)
+            return 2
+        from .batch import run_channel_queue
+
+        code, summary = run_channel_queue(
+            args.channel_queue, data_root=data_root, users_path=users_path, pause_s=args.pause_s,
+        )
+        print_summary(summary)
+        if summary.by_status["ok"]:
+            print_next_sort_step(data_root / "incoming_clips", data_root, summary)
+        return code
+
     channel_mode = args.channel is not None
+    if args.uncapped and (not channel_mode or args.mode != "new" or args.no_preview):
+        print("error: --uncapped requires --channel, new mode, and the preview", file=sys.stderr)
+        return 2
     if channel_mode:
         if args.links or args.list_channel or args.tag_uploader:
             print(
@@ -250,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         do_preview = False
         if not args.dry_run:
-            if args.preview:
+            if args.preview or args.uncapped:
                 do_preview = True
             elif args.no_preview:
                 do_preview = False
@@ -258,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
                 do_preview = sys.stdin.isatty()
         code, summary = run_sample(
             args.channel,
-            max_time_h=args.max_time,
+            max_time_h=None if args.uncapped else args.max_time,
             mode=args.mode,
             recency_bias=args.recency_bias,
             seed=args.seed,

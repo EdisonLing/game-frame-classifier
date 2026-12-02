@@ -51,8 +51,9 @@ LOG_COLUMNS = (
     "uploader",
     "content_type",
     "content_type_origin",
+    "players",
 )
-HINTS_COLUMNS = ("file", "game", "other_name", "content_type", "content_type_origin")
+HINTS_COLUMNS = ("file", "game", "other_name", "content_type", "content_type_origin", "players")
 
 YOUTUBE_FORMAT = "bestvideo[height<=720]+bestaudio/best[height<=720]"
 MEDAL_FORMAT = "bestvideo*+bestaudio/best"
@@ -235,6 +236,7 @@ def _write_hints(incoming_dir: Path, log_path: Path) -> None:
                         "other_name": (row.get("other_name") or "").strip(),
                         "content_type": (row.get("content_type") or "").strip(),
                         "content_type_origin": (row.get("content_type_origin") or "").strip(),
+                        "players": (row.get("players") or "").strip(),
                     }
                 )
     with open(hints_path, "w", encoding="utf-8", newline="") as f:
@@ -318,6 +320,8 @@ def run(
     incoming_dir: Path,
     *,
     source_override: str | None = None,
+    source_by_url: dict[str, str] | None = None,
+    players_by_url: dict[str, str] | None = None,
     users_path: Path | None = None,
     ask: AskFn | None = None,
     refetch_missing: bool = False,
@@ -328,7 +332,7 @@ def run(
     dry_run: bool = False,
     sleep: SleepFn = time.sleep,
     now: NowFn = datetime.now,
-    max_minutes: float = 60.0,
+    max_minutes: float | None = 60.0,
 ) -> Summary:
     """Download links into incoming_dir/<source>/; log and hints at incoming_dir."""
     incoming_dir = Path(incoming_dir)
@@ -354,7 +358,7 @@ def run(
         elif info.site == "medal" and info.clip_id and not info.slug:
             refusal = OLD_MEDAL_ERROR
         elif info.site == "youtube" and not info.clip_id:
-            refusal = "could not parse YouTube video id"
+            refusal = "could not parse the video ID"
         if refusal:
             if dry_run:
                 print(f"dry-run fail  {entry.url}  ({refusal})")
@@ -577,14 +581,19 @@ def run(
         users_for_ct = users
     else:
         users_for_ct = load_users(users_path) if users_path else {}
+        attributed_sources = source_by_url or {}
         download_items = [
-            (entry, info, game, other_name, source_override, "", "", entry.content_type, "video" if entry.content_type else "")
+            (
+                entry, info, game, other_name, attributed_sources.get(info.url, source_override),
+                "", "", entry.content_type, "video" if entry.content_type else "",
+            )
             for entry, info, game, other_name in work
         ]
 
     # Downloads.
     pending_pause = False  # pause again between downloads (after metadata)
     max_s = float(max_minutes) * 60.0 if max_minutes and max_minutes > 0 else None
+    attributed_players = players_by_url or {}
     for entry, info, game, other_name, source, uploader_id, uploader, content_type, content_type_origin in download_items:
         if limit is not None and downloads_done >= limit:
             break
@@ -592,6 +601,7 @@ def run(
         if pending_pause and pause_s > 0:
             sleep(pause_s)
         pending_pause = True
+        players = attributed_players.get(info.url, "")
 
         # Duration check before download when metadata is already available (auto mode).
         meta_pre = meta_by_url.get(info.url)
@@ -652,6 +662,7 @@ def run(
                     "uploader": uploader,
                     "content_type": content_type,
                     "content_type_origin": content_type_origin,
+                    "players": players,
                 },
             )
             summary.by_status["rate_limited"] += 1
@@ -676,6 +687,7 @@ def run(
                     "uploader": uploader,
                     "content_type": content_type,
                     "content_type_origin": content_type_origin,
+                    "players": players,
                 },
             )
             summary.by_status["failed"] += 1
@@ -794,6 +806,7 @@ def run(
                 "uploader": uploader,
                 "content_type": content_type,
                 "content_type_origin": content_type_origin,
+                "players": players,
             },
         )
         summary.by_status["ok"] += 1

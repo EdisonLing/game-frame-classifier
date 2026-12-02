@@ -155,9 +155,9 @@ Same tools, more sources. Mid-project check-in wants **most** of the data in pla
 |---|---|---|---|
 | Source acquisition | Collect / download permitted public gameplay + fallback datasets | Personal clips alone likely won’t hit 2–3k frames/game with enough channel diversity | [tools/source-acquisition.md](tools/source-acquisition.md) |
 
-Constraints from the proposal (keep when collecting):
+Collection targets and constraints:
 
-- 15+ channels per game where possible
+- At least five distinct players per game first, aiming for fifteen per game where possible
 - Cap any one channel (incl. pro/esports or personal) at ~1/15 of that game’s frames
 - Prefer terms-permitted sources; fallbacks: Gamed (Valorant/CS2), Gameplay Images / MineRL (Minecraft)
 - Frames stay local; never redistribute
@@ -221,9 +221,9 @@ Package what exists; keep text short and figure-heavy.
 | 4b | [Make sources](tools/make-sources.md) | 1 | **implemented** | Personal clips → `frame_sources` |
 | 4c | [Derive frames](tools/derive-frames.md) | 1 | **implemented** | 256×144 + `clips_index` / `slots` |
 | 4d | [Clip sorter](tools/clip-sorter.md) | 1 | **implemented** | Contact sheets in a local page; label, disable or trash; copies into `data/raw/` |
-| 4e | [Clip link downloader](tools/clip-link-downloader.md) | 1 | **implemented** (Medal and YouTube) | Medal and YouTube links → files with game and time in the name; other sites refused |
-| 4e.1 | [Clip link auto sources](tools/clip-link-auto-source.md) | 1 | **implemented** | One source per Medal uploader (`friend_<username>` by default, remembered; block in the uploader file); sorter takes sources from folders |
-| 4e.2 | [YouTube links, channel listing and content types](tools/clip-link-youtube.md) | 1 | **implemented** | YouTube links (one source per channel); channel listing; unlabelled flag and sorter filter; content type per video or channel tag |
+| 4e | [Clip link downloader](tools/clip-link-downloader.md) | 1 | **implemented** | Clip links from various sources become local files with game and time in the name |
+| 4e.1 | [Clip link auto sources](tools/clip-link-auto-source.md) | 1 | **implemented** | One source per uploader (`friend_<username>` by default, remembered; block in the uploader file); sorter takes sources from folders |
+| 4e.2 | [Web video links, uploader listing and content types](tools/clip-link-web.md) | 1 | **implemented** | Video links with source attribution, uploader listing, unlabelled flag and sorter filter; content type per video or channel tag |
 | 4e.3 | [Channel sampling](tools/clip-channel-sample.md) | 1 | **implemented** | `gfc-fetch-clips --channel <url> --max-time H` (default 3 h): weighted recent sample by time; mode `new` or `total` (minimum held hours, never shrinks); keep/skip preview before download |
 | 4f | [Label review](tools/label-review.md) | 2 | specified | Flag frames a model disagrees with; quarantine, confirm or relabel; out-of-fold for train |
 | 4h | [Ingest stills](tools/ingest-stills.md) | 1 | **implemented** | Labelled still images to frame_sources clips; dataset groups kept whole, made-up groups marked; licence gate for public sources |

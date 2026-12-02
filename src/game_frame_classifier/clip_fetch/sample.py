@@ -1,8 +1,9 @@
-"""Channel sampling: weighted picks by time budget for gfc-fetch-clips 1.3."""
+"""Channel sampling by time budget or explicit player-attributed selection."""
 
 from __future__ import annotations
 
 import csv
+import json
 import math
 import random
 import re
@@ -27,13 +28,88 @@ from .users import append_user, load_users, proposed_source
 ListerFn = Callable[[str], list[dict]]
 NowFn = Callable[[], datetime]
 PreviewFn = Callable[[list["SampleCandidate"]], list[str]]
+PlayerPreviewFn = Callable[[list["SampleCandidate"]], dict[str, str]]
 
 OVERSHOOT_FRAC = 0.2
 PREVIEW_BUFFER_FRAC = 2.0
 DEFAULT_MAX_TIME_H = 3.0
 DEFAULT_RECENCY_BIAS = 2.0
-# download.run skips when duration > max_minutes * 60; use a huge cap for no filter.
-NO_MAX_MINUTES = 1e12
+PLAYER_ALIAS = re.compile(r"[a-z0-9][a-z0-9_]{0,13}")
+PLAYER_SOURCE_PREFIX = "yt_player_"
+MULTI_SOURCE_PREFIX = "yt_ms_"
+
+
+def player_source(alias: str) -> str:
+    if not isinstance(alias, str) or not PLAYER_ALIAS.fullmatch(alias):
+        raise ValueError(
+            "Use a player alias of 1–14 lowercase letters, digits or underscores, "
+            "starting with a letter or digit."
+        )
+    return PLAYER_SOURCE_PREFIX + alias
+
+
+def parse_player_aliases(raw: str | Sequence[str]) -> list[str]:
+    """Parse a single verified player alias (comma/whitespace treated as one token list)."""
+    if isinstance(raw, str):
+        parts = [part for part in re.split(r"[\s,]+", raw.strip()) if part]
+    else:
+        parts = [str(part).strip() for part in raw if str(part).strip()]
+    if not parts:
+        raise ValueError(
+            "Use a player alias of 1–14 lowercase letters, digits or underscores, "
+            "starting with a letter or digit."
+        )
+    aliases: list[str] = []
+    for part in parts:
+        if not PLAYER_ALIAS.fullmatch(part):
+            raise ValueError(
+                "Use a player alias of 1–14 lowercase letters, digits or underscores, "
+                "starting with a letter or digit."
+            )
+        if part not in aliases:
+            aliases.append(part)
+    if len(aliases) > 1:
+        raise ValueError(
+            "Multi-source clips use the Multi-source toggle; do not list player aliases."
+        )
+    return aliases
+
+
+def is_multi_source(source: str) -> bool:
+    return isinstance(source, str) and source.startswith(MULTI_SOURCE_PREFIX)
+
+
+def multi_source(video_id: str) -> str:
+    """Folder source for an anonymous Multi-source compilation (one file, train-only)."""
+    from game_frame_classifier.sourcing.labels import normalize_handle
+
+    handle = normalize_handle(video_id or "")
+    if not handle:
+        raise ValueError("Multi-source attribution needs a video id.")
+    source = MULTI_SOURCE_PREFIX + handle
+    if normalize_handle(source) != source:
+        raise ValueError(f"Multi-source folder name is invalid: {source}")
+    return source
+
+
+def _blank_aliases(aliases: str | Sequence[str] | None) -> bool:
+    if aliases is None:
+        return True
+    if isinstance(aliases, str):
+        return not aliases.strip()
+    return not any(str(part).strip() for part in aliases)
+
+
+def attributed_source(video_id: str, aliases: str | Sequence[str]) -> tuple[str, list[str]]:
+    """Return (incoming source folder, players) for uncapped attribution.
+
+    Blank aliases mean Multi-source: ``yt_ms_<video_id>`` with no player labels.
+    One alias means a verified single player under ``yt_player_<alias>``.
+    """
+    if _blank_aliases(aliases):
+        return multi_source(video_id), []
+    players = parse_player_aliases(aliases)
+    return player_source(players[0]), players
 
 
 @dataclass(frozen=True)
@@ -123,16 +199,17 @@ def _duration_of(entry: dict) -> float:
     if raw is None:
         return 0.0
     try:
-        return max(0.0, float(raw))
+        duration = float(raw)
     except (TypeError, ValueError):
         return 0.0
+    return duration if math.isfinite(duration) and duration > 0 else 0.0
 
 
-def _ok_ids_for_channel(log_path: Path, uploader_id: str) -> set[str]:
-    """Video ids with status=ok for this channel (file may be gone)."""
+def _ok_sources_for_channel(log_path: Path, uploader_id: str) -> dict[str, str]:
+    """Successful video ids and their recorded sources (the file may be gone)."""
     if not log_path.is_file():
-        return set()
-    out: set[str] = set()
+        return {}
+    out: dict[str, str] = {}
     with open(log_path, encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
             if (row.get("status") or "") != "ok":
@@ -141,7 +218,7 @@ def _ok_ids_for_channel(log_path: Path, uploader_id: str) -> set[str]:
                 continue
             clip_id = (row.get("clip_id") or "").strip()
             if clip_id:
-                out.add(clip_id)
+                out[clip_id] = (row.get("source") or "").strip()
     return out
 
 
@@ -187,12 +264,21 @@ def held_videos(
     data_root = Path(data_root)
     uploader_id = f"yt:{channel_id}"
     log_path = data_root / "incoming_clips" / LOG_NAME
-    ok_ids = _ok_ids_for_channel(log_path, uploader_id)
+    recorded = _ok_sources_for_channel(log_path, uploader_id)
     durations = durations or {}
     out: dict[str, tuple[Path, float]] = {}
-    files = _source_files(data_root, source) if ok_ids else []
-    for vid in ok_ids:
-        path = _find_held_file(files, vid)
+    files: dict[str, list[Path]] = {}
+    for vid, recorded_source in recorded.items():
+        alias = recorded_source.removeprefix(PLAYER_SOURCE_PREFIX)
+        if recorded_source.startswith(PLAYER_SOURCE_PREFIX) and PLAYER_ALIAS.fullmatch(alias):
+            folder = recorded_source
+        elif is_multi_source(recorded_source):
+            folder = recorded_source
+        else:
+            folder = source
+        if folder not in files:
+            files[folder] = _source_files(data_root, folder)
+        path = _find_held_file(files[folder], vid)
         if path is None:
             continue
         out[vid] = (path, float(durations.get(vid, 0.0)))
@@ -249,15 +335,16 @@ def candidates_from_entries(
     *,
     exclude_ids: set[str] | None = None,
 ) -> list[SampleCandidate]:
-    exclude_ids = exclude_ids or set()
+    seen = set(exclude_ids or ())
     out: list[SampleCandidate] = []
     for i, entry in enumerate(entries):
         if _is_live_now(entry):
             continue
         url = _video_url(entry)
         vid = str(entry.get("id") or "").strip()
-        if not url or not vid or vid in exclude_ids:
+        if not url or not vid or vid in seen:
             continue
+        seen.add(vid)
         out.append(
             SampleCandidate(
                 video_id=vid,
@@ -288,21 +375,28 @@ def plan_sample(
     *,
     held: dict[str, tuple[Path, float]],
     mode: str,
-    max_time_h: float,
+    max_time_h: float | None,
     bias: float,
     seed: int,
     ok_ids: set[str] | None = None,
+    review_all: bool = False,
 ) -> Plan:
     """Build a sample plan from flat-list entries (newest first)."""
     mode = (mode or "new").strip().lower()
     if mode not in ("new", "total"):
         raise ValueError(f"invalid mode: {mode!r}")
+    held_s = sum(d for _, d in held.values())
+    exclude = set(ok_ids) if ok_ids is not None else set(held)
+    if max_time_h is None:
+        if mode != "new":
+            raise ValueError("uncapped sampling requires new mode")
+        return Plan(
+            preview_pool=candidates_from_entries(entries, exclude_ids=exclude),
+            held_before_s=held_s,
+        )
     target_s = float(max_time_h) * 3600.0
     if target_s <= 0:
         raise ValueError("max_time must be > 0")
-
-    held_s = sum(d for _, d in held.values())
-    exclude = set(ok_ids) if ok_ids is not None else set(held.keys())
 
     if mode == "total" and held_s >= target_s:
         return Plan(
@@ -323,7 +417,7 @@ def plan_sample(
         need_s = max(0.0, target_s - held_s)
         absolute_target = target_s
 
-    pool = preview_buffer(ordered, need_s=need_s)
+    pool = ordered if review_all else preview_buffer(ordered, need_s=need_s)
     picks, accrued = fill_to_budget(
         ordered,
         accrued_s=accrued0,
@@ -401,7 +495,7 @@ def _write_picks_file(
     channel_id: str,
     day: str,
     mode: str,
-    max_time_h: float,
+    max_time_h: float | None,
     seed: int,
     bias: float,
     held_before_s: float,
@@ -411,6 +505,7 @@ def _write_picks_file(
     shortfall_s: float,
     game_field: str,
     content_type: str,
+    player_aliases: dict[str, str | Sequence[str]],
 ) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -419,7 +514,7 @@ def _write_picks_file(
         f"# channel_id: {channel_id}",
         f"# date: {day}",
         f"# mode: {mode}",
-        f"# max_time_h: {max_time_h}",
+        f"# max_time_h: {max_time_h if max_time_h is not None else 'uncapped'}",
         f"# seed: {seed}",
         f"# recency_bias: {bias}",
         f"# held_s_before: {held_before_s:.1f}",
@@ -431,6 +526,13 @@ def _write_picks_file(
         safe_title = re.sub(r"[\r\n]+", " ", c.title)
         lines.append(f"# skipped_preview: {c.video_id} {safe_title}")
     for c in picks:
+        if c.video_id in player_aliases:
+            raw = player_aliases[c.video_id]
+            if _blank_aliases(raw):
+                lines.append(f"# multi_source: {c.video_id}")
+            else:
+                players = parse_player_aliases(raw)
+                lines.append(f"# player: {c.video_id} {players[0]}")
         lines.append(f"{c.url},{game_field},{content_type}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -474,7 +576,7 @@ def _new_downloaded_s(
 def run_sample(
     channel_url: str,
     *,
-    max_time_h: float = DEFAULT_MAX_TIME_H,
+    max_time_h: float | None = DEFAULT_MAX_TIME_H,
     mode: str = "new",
     recency_bias: float = DEFAULT_RECENCY_BIAS,
     seed: int | None = None,
@@ -488,6 +590,8 @@ def run_sample(
     users_path: Path | None = None,
     lister: ListerFn = ytdlp_flat_list,
     preview_fn: PreviewFn | None = None,
+    player_preview_fn: PlayerPreviewFn | None = None,
+    review_all: bool = False,
     downloader=None,
     metadata=None,
     pause_s: float = 3.0,
@@ -495,9 +599,10 @@ def run_sample(
 ) -> tuple[int, Summary | None]:
     """Run channel sampling. Returns (exit_code, download summary or None)."""
     if not is_channel_url(channel_url):
-        print("error: --channel needs a YouTube channel URL", flush=True)
+        print("error: --channel needs a supported uploader URL", flush=True)
         return 2, None
-    if max_time_h <= 0:
+    uncapped = max_time_h is None
+    if max_time_h is not None and max_time_h <= 0:
         print("error: --max-time must be > 0", flush=True)
         return 2, None
     if recency_bias < 0:
@@ -506,6 +611,9 @@ def run_sample(
     mode_norm = (mode or "new").strip().lower()
     if mode_norm not in ("new", "total"):
         print("error: --mode must be new or total", flush=True)
+        return 2, None
+    if uncapped and (mode_norm != "new" or not (preview or dry_run)):
+        print("error: uncapped sampling requires new mode and the preview", flush=True)
         return 2, None
 
     game_val, other_name = parse_game_field(game) if game else ("", "")
@@ -542,6 +650,10 @@ def run_sample(
         return 1, None
     display = channel_name or handle or channel_id
     handle_norm = normalize_handle(handle or display)
+    uploader_id = f"yt:{channel_id}"
+    if uncapped and load_users(users_path).get(uploader_id, {}).get("allowed", "").lower() == "no":
+        print("error: downloads are disabled for this uploader", flush=True)
+        return 2, None
     source = resolve_source(
         users_path,
         channel_id=channel_id,
@@ -549,12 +661,11 @@ def run_sample(
         content_type=ct,
         note=note,
         day=day,
-        write=not dry_run,
+        write=not (dry_run or uncapped),
     )
-    uploader_id = f"yt:{channel_id}"
     durations = {str(e.get("id") or ""): _duration_of(e) for e in videos if e.get("id")}
     held = held_videos(data_root, source, channel_id, durations=durations)
-    ok_ids = _ok_ids_for_channel(data_root / "incoming_clips" / LOG_NAME, uploader_id)
+    ok_ids = set(_ok_sources_for_channel(data_root / "incoming_clips" / LOG_NAME, uploader_id))
 
     plan = plan_sample(
         videos,
@@ -564,10 +675,12 @@ def run_sample(
         bias=recency_bias,
         seed=used_seed,
         ok_ids=ok_ids,
+        review_all=review_all,
     )
 
+    budget = "uncapped" if uncapped else str(max_time_h)
     print(
-        f"sample seed={used_seed} mode={mode_norm} max_time_h={max_time_h} source={source}",
+        f"sample seed={used_seed} mode={mode_norm} max_time_h={budget} source={source}",
         flush=True,
     )
     if plan.noop:
@@ -582,14 +695,17 @@ def run_sample(
         )
         return 0, Summary()
 
-    ordered = ordered_candidates(
-        videos, exclude_ids=ok_ids, bias=recency_bias, seed=used_seed
-    )
     accrued0 = 0.0 if mode_norm == "new" else plan.held_before_s
     pool = plan.preview_pool
     rejected: list[SampleCandidate] = []
+    player_aliases: dict[str, str | Sequence[str]] = {}
+    attributed_sources: dict[str, str] = {}
+    players_by_url: dict[str, str] = {}
 
     if dry_run:
+        if uncapped:
+            print(f"dry-run uncapped pool={len(pool)}; preview required to select picks", flush=True)
+            return 0, Summary()
         picks = plan.picks
         print(f"dry-run sample pool={len(pool)} provisional_picks={len(picks)}", flush=True)
         for c in picks:
@@ -607,7 +723,62 @@ def run_sample(
         )
         return 0, Summary()
 
-    if preview:
+    if uncapped:
+        from .preview import run_player_preview
+
+        choose = player_preview_fn or run_player_preview
+        player_aliases = choose(pool) if pool else {}
+        picks = [candidate for candidate in pool if candidate.video_id in player_aliases]
+        if not picks:
+            print("No videos selected.", flush=True)
+            return 0, Summary()
+        try:
+            for candidate in picks:
+                source_name, players = attributed_source(
+                    candidate.video_id, player_aliases[candidate.video_id]
+                )
+                attributed_sources[candidate.url] = source_name
+                players_by_url[candidate.url] = ",".join(players)
+        except ValueError as exc:
+            print(f"error: {exc}", flush=True)
+            return 2, None
+        # Persist aliases before downloads so a killed run can resume.
+        receipt_dir = data_root / "clip_links"
+        receipt_dir.mkdir(parents=True, exist_ok=True)
+        receipt = receipt_dir / f"{day}_yt_{handle_norm}_uncapped_selections.json"
+        receipt.write_text(
+            json.dumps(
+                {
+                    "utc": datetime.now(timezone.utc).isoformat(),
+                    "channel": display,
+                    "channel_id": channel_id,
+                    "channel_url": channel_url,
+                    "items": [
+                        {
+                            "clip_id": c.video_id,
+                            "url": c.url,
+                            "alias": (
+                                player_aliases[c.video_id]
+                                if isinstance(player_aliases[c.video_id], str)
+                                else ",".join(player_aliases[c.video_id])
+                            ),
+                            "source": attributed_sources[c.url],
+                            "players": players_by_url[c.url],
+                        }
+                        for c in picks
+                    ],
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        print(f"Wrote selection receipt {receipt}", flush=True)
+        resolve_source(
+            users_path, channel_id=channel_id, display=display,
+            content_type=ct, note=note, day=day,
+        )
+        reserve = []
+    elif preview:
         from . import preview as preview_mod
 
         fn = preview_fn or preview_mod.run_preview
@@ -625,6 +796,7 @@ def run_sample(
             c for c in pool if c.video_id in kept_set and c.video_id not in pick_ids
         ]
     else:
+        ordered = ordered_candidates(videos, exclude_ids=ok_ids, bias=recency_bias, seed=used_seed)
         picks, accrued = fill_to_budget(
             ordered,
             accrued_s=accrued0,
@@ -635,10 +807,12 @@ def run_sample(
 
     download_kwargs: dict = {
         "source_override": source,
+        "source_by_url": attributed_sources,
+        "players_by_url": players_by_url or None,
         "users_path": users_path,
         "pause_s": pause_s,
         "dry_run": False,
-        "max_minutes": NO_MAX_MINUTES,
+        "max_minutes": None,
     }
     if downloader is not None:
         download_kwargs["downloader"] = downloader
@@ -700,7 +874,8 @@ def run_sample(
 
     picks_path = out
     if picks_path is None:
-        picks_path = data_root / "clip_links" / f"{day}_yt_{handle_norm}_sample.txt"
+        suffix = "uncapped_sample" if uncapped else "sample"
+        picks_path = data_root / "clip_links" / f"{day}_yt_{handle_norm}_{suffix}.txt"
     _write_picks_file(
         picks_path,
         display=display,
@@ -717,6 +892,7 @@ def run_sample(
         shortfall_s=shortfall_s,
         game_field=game_field,
         content_type=ct,
+        player_aliases=player_aliases,
     )
     print(f"wrote picks {picks_path}", flush=True)
     print_summary(summary)

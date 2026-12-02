@@ -12,10 +12,15 @@ from game_frame_classifier.clip_fetch.cli import main as cli_main
 from game_frame_classifier.clip_fetch.download import LOG_COLUMNS
 from game_frame_classifier.clip_fetch.sample import (
     apply_preview_selection,
+    attributed_source,
     fill_to_budget,
     held_videos,
     is_channel_url,
+    is_multi_source,
+    multi_source,
+    parse_player_aliases,
     plan_sample,
+    player_source,
     recency_weights,
     run_sample,
     SampleCandidate,
@@ -348,6 +353,138 @@ def test_run_sample_dry_run_writes_nothing(tmp_path: Path):
     assert not users.exists()
     assert not (tmp_path / "clip_links").exists()
     assert not (tmp_path / "incoming_clips" / "fetch_log.csv").exists()
+
+
+def test_parse_player_aliases_single_only():
+    assert parse_player_aliases("aspen") == ["aspen"]
+    with pytest.raises(ValueError):
+        parse_player_aliases("")
+    with pytest.raises(ValueError):
+        parse_player_aliases("Bad-Alias")
+    with pytest.raises(ValueError):
+        parse_player_aliases("aspen, dafran")
+
+
+def test_attributed_source_single_vs_multi():
+    assert attributed_source("abcdefghijk", "aspen") == (player_source("aspen"), ["aspen"])
+    source, players = attributed_source("AbC-def_123", "")
+    assert players == []
+    assert is_multi_source(source)
+    assert source == multi_source("AbC-def_123")
+    assert source.startswith("yt_ms_")
+    with pytest.raises(ValueError):
+        attributed_source("abcdefghijk", "aspen,dafran")
+
+
+def test_uncapped_multi_source_downloads_once_under_yt_ms(tmp_path: Path):
+    duration = 3600
+    entries = _entries(2, duration_s=duration)
+    vid = entries[0]["id"]
+
+    def download(url, out_dir, temp_name, **_kwargs):
+        (out_dir / temp_name).write_bytes(b"fake")
+        return next(row for row in entries if row["id"] == url.rsplit("=", 1)[-1])
+
+    code, summary = run_sample(
+        "https://www.youtube.com/@example",
+        max_time_h=None,
+        data_root=tmp_path,
+        lister=lambda _url: entries[:1],
+        player_preview_fn=lambda pool: {pool[0].video_id: ""},
+        downloader=download,
+        pause_s=0,
+    )
+    assert code == 0
+    expected = multi_source(vid)
+    assert summary.by_status["ok"] == 1
+    assert summary.by_source == {expected: 1}
+    assert list((tmp_path / "incoming_clips" / expected).glob("*.mp4"))
+    assert not (tmp_path / "incoming_clips" / "yt_player_aspen").exists()
+    picks = next((tmp_path / "clip_links").glob("*_uncapped_sample.txt")).read_text()
+    assert f"# multi_source: {vid}" in picks
+    with (tmp_path / "incoming_clips" / "fetch_log.csv").open(newline="", encoding="utf-8") as f:
+        row = next(r for r in csv.DictReader(f) if r["status"] == "ok")
+    assert row["source"] == expected
+    assert row["players"] == ""
+    assert "players" in LOG_COLUMNS
+
+
+def test_uncapped_downloads_only_attributed_selections_across_uploaders(tmp_path: Path):
+    duration = 5 * 3600
+    entries = _entries(4, duration_s=duration)
+    attempted = []
+
+    def download(url, out_dir, temp_name, **_kwargs):
+        vid = url.rsplit("=", 1)[-1]
+        entry = next(row for row in entries if row["id"] == vid)
+        attempted.append(vid)
+        if entry is entries[1]:
+            raise RuntimeError("unavailable")
+        (out_dir / temp_name).write_bytes(b"fake")
+        return entry
+
+    first = {entries[0]["id"]: "p15", entries[1]["id"]: "p16"}
+    code, summary = run_sample(
+        "https://www.youtube.com/@example",
+        max_time_h=None,
+        data_root=tmp_path,
+        lister=lambda _url: entries[:3],
+        player_preview_fn=lambda pool: {vid: alias for vid, alias in first.items()
+                                        if vid in {c.video_id for c in pool}},
+        downloader=download,
+        pause_s=0,
+    )
+    assert code == 1
+    assert summary.by_status["ok"] == 1
+    assert attempted == list(first)
+    first_picks = next((tmp_path / "clip_links").glob("*_uncapped_sample.txt")).read_text()
+    assert f"# player: {entries[0]['id']} p15" in first_picks
+    assert entries[1]["id"] not in first_picks
+    assert f"# downloaded_s: {duration:.1f}" in first_picks
+
+    entries[-1] = {**entries[-1], "channel_id": "UCchannelfake2", "channel": "Second Channel"}
+    code, summary = run_sample(
+        "https://www.youtube.com/@second",
+        max_time_h=None,
+        data_root=tmp_path,
+        lister=lambda _url: entries[-1:],
+        player_preview_fn=lambda pool: {pool[0].video_id: "p15"},
+        downloader=download,
+        pause_s=0,
+    )
+    assert code == 0
+    assert summary.by_source == {"yt_player_p15": 1}
+    assert len(list((tmp_path / "incoming_clips" / "yt_player_p15").glob("*.mp4"))) == 2
+    with (tmp_path / "incoming_clips" / "fetch_log.csv").open(newline="", encoding="utf-8") as f:
+        successes = [row for row in csv.DictReader(f) if row["status"] == "ok"]
+    assert {row["uploader_id"] for row in successes} == {"yt:UCchannelfake1", "yt:UCchannelfake2"}
+    assert set(held_videos(tmp_path, "yt_fake_channel", "UCchannelfake1")) == {entries[0]["id"]}
+
+
+@pytest.mark.parametrize(("dry_run", "expected_previews"), [(False, 1), (True, 0)])
+def test_uncapped_empty_selection_and_dry_run_do_not_write(tmp_path, dry_run, expected_previews):
+    previews = []
+
+    def choose(pool):
+        previews.append(pool)
+        return {}
+
+    code, _ = run_sample(
+        "https://www.youtube.com/@example",
+        max_time_h=None,
+        dry_run=dry_run,
+        data_root=tmp_path,
+        lister=lambda _url: _entries(3),
+        player_preview_fn=choose,
+    )
+    assert code == 0
+    assert len(previews) == expected_previews
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("flags", [["--no-preview"], ["--mode", "total"]])
+def test_cli_uncapped_requires_new_mode_and_preview(flags):
+    assert cli_main(["--channel", "https://www.youtube.com/@example", "--uncapped", *flags]) == 2
 
 
 def test_run_sample_downloads_and_picks_file(tmp_path: Path):

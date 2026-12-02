@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Channel batch preview</title>
+  <style>
+    :root { color-scheme: dark; font: 100%/1.5 system-ui, sans-serif; background: #151a22; color: #f0f4fa; }
+    body { margin: 0; }
+    header, main { padding: 1rem clamp(1rem, 4vw, 3rem); }
+    header { position: sticky; top: 0; z-index: 1; background: #1d2736; border-bottom: 1px solid #536279; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 1.4rem; }
+    h2 { font-size: 1.2rem; }
+    header p, .section-info, .duration { color: #c0cee0; }
+    .toolbar { display: flex; gap: .6rem 1rem; align-items: center; flex-wrap: wrap; margin-top: .65rem; }
+    button, select, input[type=text] { font: inherit; color: inherit; background: #151a22;
+      border: 1px solid #677c97; border-radius: .35rem; padding: .3rem .55rem; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .55; cursor: default; }
+    #submit { color: #10231c; background: #94d9ba; font-weight: 650; }
+    section { padding: 1rem 0 1.5rem; scroll-margin-top: 10rem; }
+    section + section { border-top: 2px solid #647892; }
+    .section-info { margin: .25rem 0 .75rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+    article { overflow: hidden; border: 1px solid #4b5c73; border-radius: .45rem; background: #1d2736; }
+    article:has(input:checked) { border-color: #94d9ba; box-shadow: inset 0 0 0 1px #94d9ba; }
+    img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #10141b; }
+    .video-info { display: grid; gap: .25rem; padding: .6rem; }
+    .video-info label { cursor: pointer; }
+    .video-info a { color: #a9daff; }
+    .alias input { box-sizing: border-box; width: 100%; }
+    .alias[hidden] { display: none; }
+    .show-more { margin-top: .75rem; }
+    #status { color: #ffceab; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Channel batch preview</h1>
+    <p>Select videos across channels, then submit once. Downloads run one channel at a time.</p>
+    <div class="toolbar">
+      <label>Jump to channel <select id="jump" disabled><option value="">Choose channel</option></select></label>
+      <button id="submit" type="button" disabled>Download selected</button>
+      <button id="cancel" type="button" disabled>Cancel batch</button>
+      <span id="count" aria-live="polite"></span>
+    </div>
+    <p id="status" role="status">Loading preview…</p>
+  </header>
+  <main id="sections"></main>
+  <datalist id="known-aliases"></datalist>
+  <script>
+    const PAGE_SIZE = 24;
+    const sections = [];
+    const knownAliases = new Set();
+    const jump = document.querySelector("#jump");
+    const submit = document.querySelector("#submit");
+    const cancel = document.querySelector("#cancel");
+    const count = document.querySelector("#count");
+    const status = document.querySelector("#status");
+    let busy = false;
+
+    function add(parent, tag, content = "") {
+      const node = document.createElement(tag);
+      node.textContent = content;
+      parent.append(node);
+      return node;
+    }
+
+    function duration(seconds) {
+      const mins = Math.round(seconds / 60);
+      const hours = Math.floor(mins / 60);
+      return hours ? `${hours} h ${mins % 60} min` : `${mins} min`;
+    }
+
+    function rememberAlias(value) {
+      const alias = value.trim();
+      if (!/^[a-z0-9][a-z0-9_]{0,13}$/.test(alias) || knownAliases.has(alias)) return;
+      knownAliases.add(alias);
+      add(document.querySelector("#known-aliases"), "option").value = alias;
+    }
+
+    function updateCount() {
+      const selected = sections.reduce((sum, section) => sum + section.selected.size, 0);
+      const active = sections.filter(section => section.selected.size).length;
+      count.textContent = `${selected} selected across ${active} channels`;
+      submit.disabled = busy || selected === 0;
+    }
+
+    function renderSection(section, index) {
+      const {key, name, games, budget_h, items, budget_toggle, attribution_toggle} = section;
+      const uncapped = budget_h === null;
+      let multiSource = !!section.multiple_players;
+      const selected = new Map();
+      const parent = add(document.querySelector("#sections"), "section");
+      parent.id = `channel-${index}`;
+      add(jump, "option", name).value = parent.id;
+      add(parent, "h2", name);
+      const infoLine = add(parent, "p");
+      infoLine.className = "section-info";
+      let toggle;
+      if (budget_toggle) {
+        const label = add(parent, "label");
+        toggle = add(label, "input");
+        toggle.type = "checkbox";
+        toggle.checked = uncapped;
+        label.append(" No download time limit");
+      }
+      if (uncapped || attribution_toggle) {
+        const label = add(parent, "label");
+        const multiple = add(label, "input");
+        multiple.type = "checkbox";
+        multiple.checked = multiSource;
+        label.append(" Multi-source (no player aliases)");
+        multiple.addEventListener("change", () => {
+          multiSource = multiple.checked;
+          refreshAliases();
+          updateBudget();
+        });
+      }
+      function isUncappedNow() {
+        return toggle ? toggle.checked : uncapped;
+      }
+      function needsAlias() {
+        return !multiSource && !attribution_toggle && isUncappedNow();
+      }
+      function updateBudget() {
+        const budget = isUncappedNow() ? "Uncapped" : `${budget_h} h target · whole videos`;
+        let modeNote = "";
+        if (multiSource) modeNote = " · Multi-source (anonymous)";
+        else if (needsAlias()) modeNote = " · player alias required";
+        infoLine.textContent = `${games.join(", ")} · ${budget}${modeNote} · ${items.length} videos`;
+      }
+      function refreshAliases() {
+        for (const item of grid.querySelectorAll(".alias")) {
+          item.hidden = !needsAlias() || !item.dataset.selected;
+        }
+      }
+      if (toggle) toggle.addEventListener("change", () => { refreshAliases(); updateBudget(); });
+      updateBudget();
+      const grid = add(parent, "div");
+      grid.className = "grid";
+      function renderVideo(item) {
+        const card = add(grid, "article");
+        const image = add(card, "img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.src = item.thumb;
+        const info = add(card, "div");
+        info.className = "video-info";
+        const label = add(info, "label");
+        const check = add(label, "input");
+        check.type = "checkbox";
+        label.append(" " + item.title);
+        add(info, "span", item.duration_s > 0 ? duration(item.duration_s) : "Duration unknown").className = "duration";
+        const link = add(info, "a", "Open video");
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        let alias;
+        let aliasLabel;
+        if (uncapped || attribution_toggle) {
+          aliasLabel = add(info, "label", "Player alias ");
+          aliasLabel.className = "alias";
+          aliasLabel.hidden = true;
+          alias = add(aliasLabel, "input");
+          alias.type = "text";
+          alias.maxLength = 14;
+          alias.placeholder = "one alias";
+          alias.autocomplete = "off";
+          alias.setAttribute("list", "known-aliases");
+          alias.addEventListener("blur", () => rememberAlias(alias.value || ""));
+        }
+        check.addEventListener("change", () => {
+          if (check.checked) selected.set(item.id, alias);
+          else selected.delete(item.id);
+          if (aliasLabel) {
+            aliasLabel.dataset.selected = check.checked ? "yes" : "";
+            aliasLabel.hidden = !check.checked || !needsAlias();
+          }
+          updateCount();
+        });
+      }
+      let shown = 0;
+      const more = add(parent, "button");
+      more.type = "button";
+      more.className = "show-more";
+      async function showMore() {
+        if (shown === items.length && section.has_more) {
+          more.disabled = true;
+          try {
+            const response = await fetch("/api/more/" + encodeURIComponent(key));
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            items.push(...result.items);
+            section.has_more = result.has_more;
+          } catch (error) {
+            status.textContent = error.message || "Could not load more videos.";
+          } finally {
+            more.disabled = false;
+          }
+        }
+        const end = Math.min(shown + PAGE_SIZE, items.length);
+        items.slice(shown, end).forEach(renderVideo);
+        shown = end;
+        more.hidden = shown === items.length && !section.has_more;
+        more.textContent = `Show more videos (${shown} shown)`;
+      }
+      more.addEventListener("click", showMore);
+      showMore();
+      sections.push({
+        key, selected, toggle, attribution_toggle,
+        get multiSource() { return multiSource; },
+        get needsAlias() { return needsAlias(); },
+      });
+    }
+
+    async function send(cancelled) {
+      if (busy) return;
+      const choices = {};
+      if (!cancelled) {
+        for (const sectionState of sections) {
+          const {key, selected, toggle, attribution_toggle, multiSource, needsAlias} = sectionState;
+          if (!selected.size) continue;
+          const kept = [...selected.keys()];
+          const players = {};
+          if (multiSource) {
+            for (const id of kept) players[id] = "";
+            choices[key] = {kept, players, multi_source: true};
+          } else if (needsAlias) {
+            const aliasOk = raw => /^[a-z0-9][a-z0-9_]{0,13}$/.test(String(raw || "").trim());
+            for (const [id, input] of selected) {
+              const alias = input.value.trim();
+              if (!aliasOk(alias)) {
+                status.textContent = "Enter one player alias, or turn on Multi-source.";
+                input.focus();
+                return;
+              }
+              players[id] = alias;
+            }
+            choices[key] = {kept, players};
+          } else {
+            choices[key] = {kept, players};
+          }
+          if (toggle) choices[key].uncapped = toggle.checked;
+          if (attribution_toggle) choices[key].multiple_players = multiSource;
+        }
+      }
+      busy = true;
+      cancel.disabled = true;
+      updateCount();
+      try {
+        const response = await fetch("/api/submit", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({sections: choices}),
+        });
+        if (!response.ok) throw new Error((await response.json()).error);
+        document.querySelector("main").replaceChildren();
+        jump.disabled = true;
+        status.textContent = cancelled
+          ? "Batch cancelled." : "Selection submitted. Check the terminal for download progress.";
+      } catch (error) {
+        status.textContent = error.message || "Could not submit. Try again.";
+        busy = false;
+        cancel.disabled = false;
+        updateCount();
+      }
+    }
+
+    jump.addEventListener("change", () => document.getElementById(jump.value)?.scrollIntoView());
+    submit.addEventListener("click", () => send(false));
+    cancel.addEventListener("click", () => send(true));
+    fetch("/api/state").then(response => {
+      if (!response.ok) throw new Error("Could not load the preview.");
+      return response.json();
+    }).then(state => {
+      (state.aliases || []).forEach(rememberAlias);
+      state.sections.forEach(renderSection);
+      status.textContent = "";
+      jump.disabled = false;
+      cancel.disabled = false;
+      updateCount();
+    }).catch(() => { status.textContent = "Could not load the preview. Refresh to try again."; });
+  </script>
+</body>
+</html>

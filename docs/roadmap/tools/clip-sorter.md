@@ -28,7 +28,7 @@ gfc-sort-clips <folder> --source <name>                 # override: one source f
 gfc-sort-clips <folder> --hints <csv>                   # suggested labels (default: <folder>/hints.csv)
 gfc-sort-clips <folder> --apply                         # copy labelled clips, archive trashed ones
 gfc-sort-clips <folder> --apply --dry-run
-gfc-sort-clips data/incoming_clips --accept-hints       # label clips by their Medal game tag, then apply; no page
+gfc-sort-clips data/incoming_clips --accept-hints       # label clips by their supplied game hint, then apply; no page
 python -m game_frame_classifier.clip_sorter ...
 ```
 
@@ -45,8 +45,8 @@ Automatic sources from folders: [clip-link-auto-source.md](clip-link-auto-source
 | `--no-open` | Do not open the browser |
 | `--apply` | Apply the decisions instead of starting the page |
 | `--dry-run` | With `--apply`: print what would happen, change nothing |
-| `--accept-hints` | Record a label for every undecided clip whose suggestion came from the hints file (the Medal game tag; Other only with a content name), then apply. Also takes the hint's content type. Clips with a problem, without a hint, or already labelled, disabled or trashed are left for the page. Not with `--dry-run`. Decided 2026-11-19: Medal clips go into `data/raw/` on their tag without a manual pass; wrong or unusable frames are caught later by the frame cleaner and label review |
-| `--unlabelled` | Show only clips with no game suggestion and no lasting label, disabled or trash decision (YouTube videos downloaded without a game; see [YouTube spec](clip-link-youtube.md)) |
+| `--accept-hints` | Record a label for every undecided clip whose suggestion came from the hints file (Other only with a content name), then apply. Also takes the hint's content type. Clips with a problem, without a hint, or already labelled, disabled or trashed are left for the page. Not with `--dry-run`. Decided 2026-11-19: Clips with game hints go into `data/raw/` on their tag without a manual pass; wrong or unusable frames are caught later by the frame cleaner and label review |
+| `--unlabelled` | Show only clips with no game suggestion and no lasting label, disabled or trash decision (see [web video links and content types](clip-link-web.md)) |
 
 ## Decisions
 
@@ -75,7 +75,7 @@ After a game label the page moves to the next clip; unselect, content-type keys,
 1. **Scan.** Walk `<folder>` recursively for files with an extension in the recipe's `video_extensions` (`config/recipe.json`), skipping `<folder>/_archive/`. For each: relative path, size, `quick_id` (`sourcing.hashing.quick_id`). Probe with `sourcing.probe.probe_file`; files that fail to probe or are shorter than the recipe's `min_duration_s` are listed with the reason and cannot be labelled (they can be trashed).
 2. **Suggested label**, first match wins:
    1. a `--hints` row for the file;
-   2. `sourcing.labels.classify_mixed_filename(file name)` when it gives a game or Other (Medal-style names);
+   2. `sourcing.labels.classify_mixed_filename(file name)` when it gives a game or Other (timestamped filenames);
    3. `sourcing.labels.label_hints(relative path)` when it gives exactly one game.
    Otherwise no suggestion. The page always shows where a suggestion came from.
 3. **Contact sheets.** For each probed clip: six frames at `duration × (i − 0.5) / 6` for i = 1..6, each by one input seek (`ffmpeg -ss <t> -i <file> -frames:v 1 -vf scale=320:-2`), tiled 3×2 into `data/sorting/<session>/sheets/<quick_id>.jpg` (`ffmpeg -i f%d.jpg -vf tile=3x2`). A background worker (2 threads) makes sheets in clip order, starting at the current clip and running ahead, so the page rarely waits. Existing sheets are reused. Measured on 3-minute 4K clips: 1.7–5.3 s per sheet.
@@ -101,7 +101,7 @@ After a game label the page moves to the next clip; unselect, content-type keys,
 | Kind | Cases |
 |---|---|
 | **Unit: scan** | Recursive find; `_archive` ignored; non-video and short files listed with reasons |
-| **Unit: suggestions** | Hints file wins; Medal-style name; single folder hint; ambiguous gives none |
+| **Unit: suggestions** | Hints file wins; timestamped filename; single folder hint; ambiguous gives none |
 | **Unit: decisions** | Replay of `decisions.csv` (label, change, undo, skip); resume at first undecided |
 | **Unit: apply** | Label copies to the right layout (games and `_other/<name>/`); already-in-pipeline and already-copied skipped; conflict stops that clip; trash moves without overwrite; disabled untouched; dry-run writes nothing |
 | **Unit: source kind** | `friend_x` → contributor in derive and the splitter |

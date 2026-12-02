@@ -50,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--accept-hints",
         action="store_true",
-        help="Label every undecided clip with its hints game (Medal tag), then apply; no page",
+        help="Label every undecided clip with the game in its hint, then apply; no page",
     )
     p.add_argument(
         "--unlabelled",

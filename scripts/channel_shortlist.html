@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Channel shortlist</title>
+  <style>
+    :root { color-scheme: dark; font: 100%/1.5 system-ui, sans-serif; background: #13171e; color: #edf1f6; }
+    body { margin: 0; }
+    main { max-width: 64rem; margin: 0 auto; padding: 2.5rem 1.25rem; }
+    h1 { font-size: 2rem; line-height: 1.15; margin: 0 0 .5rem; }
+    header p, small, .note { color: #b1bfd1; }
+    .filters, .heading { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+    .filters { margin: 1.5rem 0 1rem; }
+    .filters[hidden] { display: none; }
+    .filters label, .game { display: grid; gap: .25rem; }
+    input, select, button { font: inherit; color: inherit; background: #13171e; border: 1px solid #627289;
+      border-radius: .35rem; padding: .4rem .55rem; }
+    a { color: #a9d9ff; }
+    a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible {
+      outline: 2px solid #a9d9ff; outline-offset: 3px;
+    }
+    article { padding: 1rem; margin: .6rem 0; background: #1d2531; border: 1px solid #344257;
+      border-radius: .55rem; }
+    .heading { justify-content: space-between; }
+    h2 { font-size: 1.15rem; margin: 0; }
+    .tags { margin: .25rem 0; }
+    details { margin-top: .55rem; }
+    summary { cursor: pointer; width: fit-content; }
+    .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .7rem;
+      margin-top: .7rem; }
+    select[data-choice="use"], select[data-choice="collected"] { border-color: #72c5a3; }
+    select[data-choice="skip"] { border-color: #d8989a; }
+    .status { margin: .35rem 0 0; color: #a9e1cb; }
+    .error { color: #ffbbbb; }
+    .download-settings { margin-top: .9rem; }
+    .command { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .35rem; }
+    .command input { min-width: 12rem; flex: 1; }
+    @media (max-width: 30rem) {
+      main { padding: 1.5rem .85rem; }
+      .filters > label { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Channel shortlist</h1>
+      <p>Choose which games to collect from each channel. Changes save as you make them.</p>
+    </header>
+    <div class="filters" hidden id="filters">
+      <label>Find a channel <input id="query" type="search"></label>
+      <label>Game <select id="game-filter"><option value="">All games</option></select></label>
+      <label>Channel status <select id="channel-status-filter"><option value="">All statuses</option></select></label>
+      <button id="copy-queue" type="button">Copy batch preview command</button>
+    </div>
+    <p id="queue-status" class="note" role="status"></p>
+    <details><summary>What the channel statuses mean</summary><ul id="status-guide"></ul></details>
+    <p id="count" class="note" role="status">Loading shortlist…</p>
+    <section id="channels" aria-label="Channels"></section>
+  </main>
+  <script>
+    const statuses = {review: "To review", use: "Use", skip: "Skip", collected: "Collected"};
+    const cards = [];
+    const channelStatuses = {
+      new: ["New", "Awaiting initial review. Mark a game Use to include this channel in a batch."],
+      in_use: ["In use", "Selected clips stay eligible. You can revisit this channel and add more."],
+      archived: ["Archived", "Selected clips stay eligible. Reopen the channel to review more videos."],
+      disabled: ["Disabled", "Clips from this uploader are excluded from future splits. Files stay on disk."],
+    };
+    const channelStatusFilter = document.querySelector("#channel-status-filter");
+    const channelStatus = (choices, channel) => choices.channel_status ||
+      (channel.known || Object.values(choices).some(value => value === "use" || value === "collected") ? "in_use" : "new");
+    const count = document.querySelector("#count");
+    const gameFilter = document.querySelector("#game-filter");
+    const query = document.querySelector("#query");
+
+    function element(tag, text, parent) {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      parent.append(node);
+      return node;
+    }
+
+    function filter() {
+      let visible = 0;
+      const search = query.value.trim().toLowerCase();
+      for (const {card, channel, decisions} of cards) {
+        const game = gameFilter.value;
+        const matchesGame = !game || channel.games.includes(game) || Boolean(decisions[game]);
+        const matchesStatus = !channelStatusFilter.value || channelStatusFilter.value === channelStatus(decisions, channel);
+        card.hidden = !(matchesGame && matchesStatus && channel.name.toLowerCase().includes(search));
+        visible += Number(!card.hidden);
+      }
+      count.textContent = `${visible} ${visible === 1 ? "channel" : "channels"}`;
+    }
+
+    function renderChannel(url, channel, games, decisions, token) {
+      const card = element("article", "", document.querySelector("#channels"));
+      cards.push({card, channel, decisions});
+      const heading = element("div", "", card);
+      heading.className = "heading";
+      element("h2", channel.name, heading);
+      const link = element("a", "Open source", heading);
+      link.setAttribute("aria-label", `Open source for ${channel.name}`);
+      link.href = url + "/videos";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      const tags = element("p", "", card);
+      tags.className = "tags";
+      if (channel.games.length) {
+        element("small", `Suggested: ${channel.games.map(game => games[game]).join(", ")}`, tags);
+      }
+      const details = element("details", "", card);
+      const summary = element("summary", "", details);
+      const grid = element("div", "", details);
+      grid.className = "games";
+      function updateSummary() {
+        const selected = Object.entries(decisions)
+          .filter(([, status]) => status === "use" || status === "collected")
+          .map(([game]) => games[game]);
+        summary.textContent = selected.length ? `Choose games · ${selected.join(", ")}` : "Choose games";
+      }
+      updateSummary();
+
+      const feedback = element("p", "", details);
+      feedback.className = "status";
+      feedback.setAttribute("role", "status");
+      async function save(choice) {
+        const response = await fetch("/api/decisions", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-Shortlist-Token": token},
+          body: JSON.stringify({channel: url, ...choice}),
+        });
+        if (!response.ok) throw new Error("Save failed");
+      }
+      const stateLabel = element("label", "Channel status ", tags);
+      const stateSelect = element("select", "", stateLabel);
+      for (const [key, [title]] of Object.entries(channelStatuses)) {
+        element("option", title, stateSelect).value = key;
+      }
+      const description = element("small", "", tags);
+      description.style.display = "block";
+      function updateChannelStatus() {
+        stateSelect.value = channelStatus(decisions, channel);
+        description.textContent = channelStatuses[stateSelect.value][1];
+        const locked = ["archived", "disabled"].includes(stateSelect.value);
+        details.querySelectorAll(".games select, .download-settings input, .download-settings button")
+          .forEach(control => { control.disabled = locked; });
+      }
+      updateChannelStatus();
+      stateSelect.addEventListener("change", async () => {
+        const value = stateSelect.value;
+        stateSelect.disabled = true;
+        try {
+          await save({channel_status: value});
+          decisions.channel_status = value;
+          feedback.textContent = "Channel status saved";
+          filter();
+        } catch {
+          feedback.textContent = "Could not save channel status. Try again.";
+        } finally {
+          updateChannelStatus();
+          stateSelect.disabled = false;
+        }
+      });
+      for (const [game, name] of Object.entries(games)) {
+        const label = element("label", name, grid);
+        label.className = "game";
+        const select = element("select", "", label);
+        for (const [status, title] of Object.entries(statuses)) {
+          element("option", title, select).value = status;
+        }
+        select.value = select.dataset.choice = decisions[game] || "review";
+        select.addEventListener("change", async () => {
+          const status = select.value;
+          select.disabled = true;
+          feedback.classList.remove("error");
+          feedback.textContent = `Saving ${name}…`;
+          try {
+            await save({game, status});
+            if (status === "review") delete decisions[game];
+            else decisions[game] = status;
+            select.dataset.choice = status;
+            feedback.textContent = `${name} saved`;
+            updateSummary();
+            updateChannelStatus();
+            filter();
+          } catch {
+            select.value = select.dataset.choice;
+            feedback.classList.add("error");
+            feedback.textContent = `Could not save ${name}. Try again.`;
+          } finally {
+            select.disabled = false;
+          }
+        });
+      }
+
+      const settings = element("div", "", details);
+      settings.className = "download-settings";
+      const budget = element("label", "", settings);
+      const uncapped = element("input", "", budget);
+      uncapped.type = "checkbox";
+      uncapped.checked = decisions.uncapped === true;
+      budget.append(" No download time limit");
+      const hint = element("small", "", settings);
+      const commandRow = element("div", "", settings);
+      commandRow.className = "command";
+      const command = element("input", "", commandRow);
+      command.readOnly = true;
+      command.setAttribute("aria-label", "Preview command");
+      const copy = element("button", "Copy preview command", commandRow);
+      copy.type = "button";
+
+      function updateCommand() {
+        const extra = decisions.uncapped ? " --uncapped" : "";
+        command.value = `python -m game_frame_classifier.clip_fetch --channel "${url}" --preview --no-sort${extra}`;
+        hint.textContent = decisions.uncapped
+          ? " · Select each video and enter its player alias in the preview."
+          : " · 3-hour budget";
+      }
+      updateCommand();
+      uncapped.addEventListener("change", async () => {
+        uncapped.disabled = true;
+        feedback.classList.remove("error");
+        try {
+          await save({uncapped: uncapped.checked});
+          decisions.uncapped = uncapped.checked;
+          updateCommand();
+          feedback.textContent = "Download limit saved";
+        } catch {
+          uncapped.checked = decisions.uncapped === true;
+          feedback.classList.add("error");
+          feedback.textContent = "Could not save the download limit. Try again.";
+        } finally {
+          uncapped.disabled = false;
+        }
+      });
+      copy.addEventListener("click", async () => {
+        feedback.classList.remove("error");
+        try {
+          await navigator.clipboard.writeText(command.value);
+          feedback.textContent = "Preview command copied";
+        } catch {
+          command.select();
+          feedback.textContent = "Press Ctrl+C to copy the selected command.";
+        }
+      });
+      updateChannelStatus();
+    }
+
+    async function load() {
+      try {
+        const response = await fetch("/api/shortlist");
+        if (!response.ok) throw new Error("Load failed");
+        const {games, channels, decisions, token, queue_command} = await response.json();
+        for (const [key, [title]] of Object.entries(channelStatuses)) {
+          element("option", title, channelStatusFilter).value = key;
+          element("li", `${title} — ${channelStatuses[key][1]}`, document.querySelector("#status-guide"));
+        }
+        for (const [game, name] of Object.entries(games)) {
+          element("option", name, gameFilter).value = game;
+        }
+        for (const [url, channel] of Object.entries(channels)) {
+          renderChannel(url, channel, games, decisions[url] || {}, token);
+        }
+        document.querySelector("#filters").hidden = false;
+        document.querySelector("#copy-queue").addEventListener("click", async () => {
+          const feedback = document.querySelector("#queue-status");
+          try {
+            await navigator.clipboard.writeText(queue_command);
+            feedback.textContent = "Batch preview command copied.";
+          } catch {
+            feedback.textContent = queue_command;
+          }
+        });
+        query.addEventListener("input", filter);
+        gameFilter.addEventListener("change", filter);
+        channelStatusFilter.addEventListener("change", filter);
+        filter();
+      } catch {
+        count.classList.add("error");
+        count.textContent = "Could not load the shortlist. Refresh to try again.";
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

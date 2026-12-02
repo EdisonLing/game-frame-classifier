@@ -26,8 +26,8 @@ KIND_CONTENT_TYPES = ("esports_vod", "gameplay", "streamer_overlay")
 MIXED_CONTENT_TYPE = "mixed"
 CONTENT_TYPES = KIND_CONTENT_TYPES + (MIXED_CONTENT_TYPE,)
 
-OLD_MEDAL_ERROR = "old Medal link form; ask for the full medal.tv/games/... link"
-UNSUPPORTED_SITE_ERROR = "unsupported site: only Medal and YouTube links are supported"
+OLD_MEDAL_ERROR = "outdated clip link form; provide the full link including the game"
+UNSUPPORTED_SITE_ERROR = "unsupported site for this clip link"
 
 
 def split_content_types(raw: str) -> tuple[str, bool]:

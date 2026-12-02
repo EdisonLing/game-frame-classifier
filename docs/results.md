@@ -319,9 +319,9 @@ Per game F1 (CNN 6-way / 7-way): Valorant 0.99 / 0.97, League of Legends 1.00 / 
 
 ## 2026-11-19 — Baseline and CNN with seven more people; development check with whole people held out
 
-**Question.** (1) How do the baseline and the CNN (7-way) change after adding seven people: one who sent original videos (P5: CS2, Minecraft, Overwatch 2, Other) and six who shared Valorant clips through Medal links (P6–P11)? (2) Does the CNN recognise games on people it never saw in training, or does its accuracy come from learning each person's recording artifacts?
+**Question.** (1) How do the baseline and the CNN (7-way) change after adding seven people: one who sent original videos (P5: CS2, Minecraft, Overwatch 2, Other) and six who shared Valorant clips through shared clip links (P6–P11)? (2) Does the CNN recognise games on people it never saw in training, or does its accuracy come from learning each person's recording artifacts?
 
-**Data.** Split `v1`, extended again (the ledger kept every earlier assignment): train 3,323 / val 1,377 / test_session 1,365 slots from 420 clips of 12 sources (11 people). New: P5's original videos (placed in `data/raw/`, extracted by `gfc-make-sources --budget-hours 0.5`), and 40 Medal clips from six uploaders, downloaded with `gfc-fetch-clips` (one source per uploader) and labelled by their Medal game tag (`gfc-sort-clips --accept-hints`). Medal clips are the service's cloud copies: 34 at 1280×720 60 fps, 5 at 1920×1080, one 640×360. Minecraft now has 3 videos and Overwatch 2 has 8, each class from one or two people; Marvel Rivals still has one video.
+**Data.** Split `v1`, extended again (the ledger kept every earlier assignment): train 3,323 / val 1,377 / test_session 1,365 slots from 420 clips of 12 sources (11 people). New: P5's original videos (placed in `data/raw/`, extracted by `gfc-make-sources --budget-hours 0.5`), and 40 shared clips from six uploaders, downloaded with `gfc-fetch-clips` (one source per uploader) and labelled by their supplied game tag (`gfc-sort-clips --accept-hints`). These shared clips are cloud copies: 34 at 1280×720 60 fps, 5 at 1920×1080, one 640×360. Minecraft now has 3 videos and Overwatch 2 has 8, each class from one or two people; Marvel Rivals still has one video.
 
 | Game | train slots | val slots | test_session slots | Videos | Footage (min) |
 |---|---:|---:|---:|---:|---:|
@@ -342,7 +342,7 @@ Per game F1 (CNN 6-way / 7-way): Valorant 0.99 / 0.97, League of Legends 1.00 / 
 - Cleaning (all frames at the time of the split): kept 8,900 of 12,212; rejected {'blur': 101, 'duplicate': 3211}; rules as before (black mean < 8 and std < 4; Laplacian variance < 400; aHash within 6 bits of an earlier kept frame of the same source); no hand quarantine.
 - **Train cap.** With twelve sources the 1/15 cap per source (D33) binds harder: it left out 2,835 train slots (1,590 before), mostly from the large Valorant and CS2 sources. Valorant train fell from 1,479 to 684 slots and CS2 from 517 to 431, although more footage exists.
 
-**Possible shortcuts.** Overwatch 2 train is one video from P4; val Overwatch 2 is entirely P5's, so in `v1` that class is already an unseen-person test. Other is still almost entirely P4 (902 of 911 train slots). Minecraft (one person, 29 slots) and Marvel Rivals (one video) cannot be evaluated. The Medal clips are all 720p/1080p cloud re-encodes and all Valorant; the check below holds one Medal uploader out.
+**Possible shortcuts.** Overwatch 2 train is one video from P4; val Overwatch 2 is entirely P5's, so in `v1` that class is already an unseen-person test. Other is still almost entirely P4 (902 of 911 train slots). Minecraft (one person, 29 slots) and Marvel Rivals (one video) cannot be evaluated. The shared clips are all 720p/1080p cloud re-encodes and all Valorant; the check below holds one contributor out.
 
 **By person and source, split `v1`** (slots / videos / sessions):
 
@@ -379,9 +379,9 @@ Per game F1 (CNN 6-way / 7-way): Valorant 0.99 / 0.97, League of Legends 1.00 / 
 - P3: Person 3, Frame Export Kit packs
 - P4: Person 4, Frame Export Kit packs (six games plus Other)
 - P5: Person 5, original videos sent as zips
-- P6–P11: Persons 6–11, Medal clip links (one source per uploader), Medal cloud copies
+- P6–P11: Persons 6–11, cloud copies from shared clips, with one source per uploader
 
-**Method.** Unchanged configs (`config/baseline.json`, `config/train_cnn.json`, 7-way, seed 360); CNN on the RX 9070 XT (`.venv-rocm`), about 13–15 s per epoch. Commands: `gfc-make-sources --budget-hours 0.5`, `gfc-derive-frames`, `gfc-clean-frames --slots data/manifests/slots.csv`, `gfc-split`; `gfc-train-baseline --split-dir data/manifests/splits/v1 --tag medal-seven`; `.venv-rocm` `-m game_frame_classifier.train --split-dir data/manifests/splits/v1 --tag medal-seven`. Commit `65708e6`.
+**Method.** Unchanged configs (`config/baseline.json`, `config/train_cnn.json`, 7-way, seed 360); CNN on the RX 9070 XT (`.venv-rocm`), about 13–15 s per epoch. Commands: `gfc-make-sources --budget-hours 0.5`, `gfc-derive-frames`, `gfc-clean-frames --slots data/manifests/slots.csv`, `gfc-split`; `gfc-train-baseline --split-dir data/manifests/splits/v1 --tag contributor-seven`; `.venv-rocm` `-m game_frame_classifier.train --split-dir data/manifests/splits/v1 --tag contributor-seven`. Commit `65708e6`.
 
 **Results on val, split `v1`** (development numbers: val chose the best epoch or `C`).
 
@@ -395,7 +395,7 @@ Per game F1, CNN (baseline): Valorant 0.96 (0.65), League of Legends 0.91 (0.74)
 - Lower than the previous run (CNN 0.946 on val), for three reasons visible in the tables: val now contains a class from an unseen person (P5's Overwatch 2, trained on one video of P4); the stronger train cap cut Valorant and CS2 training data by more than half; and val Other moved (P4 only) against a larger, more mixed set of games. The val sets differ, so the two numbers are not a paired comparison.
 - The baseline stays near the majority share; colour statistics do not separate the games once more people and settings are mixed.
 
-**Development check `dev-srcout-2`: whole people held out.** A separate development split (own ledger, frozen only so the held-out set can be scored; not the report's test design, G1 still open) holds out every game of three people as `test_source`: P2 (CS2, Valorant, and League of Legends as P2-b), P5 (CS2, Overwatch 2, Other) and one Medal uploader, P6 (Valorant). P5's Minecraft stays in training because Minecraft has no other person. Each game with two or more people keeps at least one person on each side. Both models were trained with their default configs on this split and scored once on `test_source`; the access is logged.
+**Development check `dev-srcout-2`: whole people held out.** A separate development split (own ledger, frozen only so the held-out set can be scored; not the report's test design, G1 still open) holds out every game of three people as `test_source`: P2 (CS2, Valorant, and League of Legends as P2-b), P5 (CS2, Overwatch 2, Other) and one contributor, P6 (Valorant). P5's Minecraft stays in training because Minecraft has no other person. Each game with two or more people keeps at least one person on each side. Both models were trained with their default configs on this split and scored once on `test_source`; the access is logged.
 
 | Person / source | Game | train | val | test_session | test_source | Left out (cap) |
 |---|---|---:|---:|---:|---:|---:|
@@ -430,18 +430,18 @@ Per game F1, CNN (baseline): Valorant 0.96 (0.65), League of Legends 0.91 (0.74)
 | Baseline | 0.538 | 0.419 / 0.279 | 0.236 | 0.569 | 1.000 | 0.000 | 0.121 |
 | CNN (best epoch 8 of 14) | 0.962 | **0.900** / 0.679 | 0.923 | 0.981 | 1.000 | 0.062 | 0.697 |
 
-Unseen people by person (CNN): P2-a CS2 0.908 (282), P2-a Valorant 0.990 (498), P2-b League of Legends 1.000 (12), P5 CS2 0.986 (70), P5 Other 0.697 (33), P5 Overwatch 2 0.062 (65), P6 Valorant (a Medal uploader) 0.948 (135). Errors: Overwatch 2 called Other (34), CS2 (14) or Marvel Rivals (11); CS2 called Other (14) or Valorant (11).
+Unseen people by person (CNN): P2-a CS2 0.908 (282), P2-a Valorant 0.990 (498), P2-b League of Legends 1.000 (12), P5 CS2 0.986 (70), P5 Other 0.697 (33), P5 Overwatch 2 0.062 (65), P6 Valorant (a contributor) 0.948 (135). Errors: Overwatch 2 called Other (34), CS2 (14) or Marvel Rivals (11); CS2 called Other (14) or Valorant (11).
 
-- **Games with several people in training generalise to new people.** On CS2 and Valorant, which have 3–8 people in training, the CNN keeps 0.92 and 0.98 on three people it never saw, including a different recording route (P5's original files, P6's Medal cloud copies). A model that had learned per-person recording artifacts would fail here; it does not.
+- **Games with several people in training generalise to new people.** On CS2 and Valorant, which have 3–8 people in training, the CNN keeps 0.92 and 0.98 on three people it never saw, including a different recording route (P5's original files, P6's cloud copies). A model that had learned per-person recording artifacts would fail here; it does not.
 - **Games with one person in training do not.** Overwatch 2 is trained on one video of one person and drops to 0.06 on a new person; Other, almost all from one person, drops to 0.70. For these classes the model has not learned the game in general, which is the expected result with one source, and it is where more people are needed.
 - The 6-point drop from seen people (0.962) to unseen people (0.900) is almost all Overwatch 2 and Other. Excluding those two classes, unseen-people accuracy is 0.962 (958 of 997 frames).
 - The baseline falls from 0.54 to 0.42, as on the first unseen-person check: colour statistics carry little game information across people.
 
 **Integrity** (both splits): no clips, sessions or slots shared between any splits; no non-train frame within aHash 6 of a train frame of the same source (smallest distance 7). `v1`: 946 of 1,312 val frames above distance 10. `dev-srcout-2`: test_source shares no source with train. All split files match the hashes stored at training time. Held-out access: `v1` runs none; `dev-srcout-2` runs one `test_source` access each, with the reason "development check: whole people held out of training (dev-srcout-2), learning games vs recording artifacts; not the report's test".
 
-**Challenges.** P5's files came as zips of original videos in a non-standard layout; they were placed under `data/raw/<Game>/<source>/` and `_other/rainbow_six_siege/`. Their file names carry the time in a form the timestamp parser does not read, so each of P5's games became one session (time from file modification). The Medal downloader fell back to a lower-quality copy for one clip (640×360).
+**Challenges.** P5's files came as zips of original videos in a non-standard layout; they were placed under `data/raw/<Game>/<source>/` and `_other/rainbow_six_siege/`. Their file names carry the time in a form the timestamp parser does not read, so each of P5's games became one session (time from file modification). The downloader fell back to a lower-quality copy for one clip (640×360).
 
-**Limits and next.** Overwatch 2, Marvel Rivals and Minecraft need footage from more people before they can be learned or measured; Other needs more people and content names. The 1/15 cap now removes more than half of the large sources' train frames; a cap per person group (`source_groups`) or a higher limit is worth comparing on val. The report's held-out design (G1) can now hold out whole people in CS2 and Valorant. P5's Medal-style file names should be parsed for recording times.
+**Limits and next.** Overwatch 2, Marvel Rivals and Minecraft need footage from more people before they can be learned or measured; Other needs more people and content names. The 1/15 cap now removes more than half of the large sources' train frames; a cap per person group (`source_groups`) or a higher limit is worth comparing on val. The report's held-out design (G1) can now hold out whole people in CS2 and Valorant. P5's timestamped filenames should be parsed for recording times.
 
 **Archive.** `data/archive/2026-11-19_new_people_and_unseen_people/` (local): the four runs, both splits with the data figures, the development-split config, manifests, access log, README.
 
@@ -544,9 +544,9 @@ Main confusions: Overwatch 2 called CS2 (18) or Marvel Rivals (17); Other called
 
 ## 2026-11-19 — CNN with more people (split `v1x`), three seeds, and a leave-one-person-out check on every person
 
-**Question.** (1) Does the data added since the last entry (new people for Overwatch 2, CS2, League of Legends and Other, two YouTube channels whose owners agreed to be used, one more Medal contributor) improve the CNN on the same validation rows, once seed noise is accounted for? (2) How well does the CNN recognise a person it never saw, for every person and game where that can be measured?
+**Question.** (1) Does the data added since the last entry (new people for Overwatch 2, CS2, League of Legends and Other, three additional contributors) improve the CNN on the same validation rows, once seed noise is accounted for? (2) How well does the CNN recognise a person it never saw, for every person and game where that can be measured?
 
-**Data.** Default split policy (personal and contributor sources, no public datasets), 14 people (P1–P14), 15 sources, 683 clips, 14,996 extracted slots of which 11,055 were kept by cleaning (rejected: 3,836 near-duplicates, 104 blurred, 1 black). Split `v1x` is the `v1` ledger extended with the new data under its own id, so every earlier val and test_session slot stays where it was; `v1` itself is unchanged (split hashes identical). New people since `v1`: P12 and P13 (YouTube channels, contributors who agreed to be used, `friend_` sources), P14 (Medal clips). No source labelled as downloaded from the public web (`yt_`, kind `web`) is in this data yet.
+**Data.** Default split policy (personal and contributor sources, no public datasets), 14 people (P1–P14), 15 sources, 683 clips, 14,996 extracted slots of which 11,055 were kept by cleaning (rejected: 3,836 near-duplicates, 104 blurred, 1 black). Split `v1x` is the `v1` ledger extended with the new data under its own id, so every earlier val and test_session slot stays where it was; `v1` itself is unchanged (split hashes identical). New people since `v1`: P12, P13, and P14 (contributors). No source labelled as downloaded from the public web (`yt_`, kind `web`) is in this data yet.
 
 | Split `v1x` | Slots | Videos | Sessions |
 |---|---:|---:|---:|
@@ -608,6 +608,18 @@ Pooled over all held-out frames: CNN accuracy 0.851, macro-F1 0.725 over the fiv
 
 **Challenges.** The dataset is dominated by one person (P4: 5,857 of 9,879 held-out frames) and by Valorant, so pooled numbers lean on them; the source cap changes how much each person contributes whenever a source is added. Overwatch 2 rests on four people and 130 used slots, and Other on a handful of people, which also makes the Overwatch 2 versus Other confusion. One seed per fold in the leave-one-person-out check.
 
-**Limits and next.** This does not show performance on the report's held-out test design, on Marvel Rivals or Minecraft players (one person each), or on people from channels that never agreed to be used. Next: more people for Overwatch 2, Marvel Rivals and Minecraft (public YouTube channels with continuous gameplay, labelled as web sources), a larger and more varied Other class, then repeat this check; consider source-balanced sampling and a pretrained backbone.
+**Limits and next.** This does not show performance on the report's held-out test design, on Marvel Rivals or Minecraft players (one person each), or on people from channels that never agreed to be used. Next: more people for Overwatch 2, Marvel Rivals and Minecraft with more continuous gameplay, a larger and more varied Other class, then repeat this check; consider source-balanced sampling and a pretrained backbone.
 
 **Archive.** `data/archive/2026-11-19_v1x_seeds_and_lopo/` (local): split `v1x`, the seed runs, the leave-one-person-out run metrics and predictions, the data tables, the access log, README.
+
+## 2026-11-21 — CNN validation on split `v1y`
+
+**Question.** How does the default CNN perform on the `v1y` validation split?
+
+**Data.** Cleaning kept 47,012 of 59,140 derived frames. The split has 23,083 training, 5,234 validation, and 5,855 held-out session frames. Mixed-player compilations were used for training only.
+
+**Method.** Default `config/train_cnn.json` with seed 360. Training took 43.6 minutes. Epoch 25 had the highest validation macro-F1.
+
+**Results on val** (development: val chose the best epoch). Accuracy 0.956, macro-F1 0.928 (n=5,234). Per-class F1: Valorant 0.976, League of Legends 0.993, CS2 0.944, Minecraft 0.923, Overwatch 2 0.982, Marvel Rivals 0.949, Other 0.729. Six-game macro-F1 0.965. Open-set other detection 0.896 (AUROC 0.987).
+
+**Limits.** The results are validation scores. Other had the lowest per-class F1.

@@ -12,6 +12,8 @@ Collects additional gameplay video from terms-permitted public sources (and name
 
 Personal clips are perfect for **building** the pipeline, but the interim write-up wants **all or most** of the data, and the proposal targets **~2,000–3,000 frames per game** with **15+ channels** and per-channel caps. Volume is a separate stage so we don’t collect thousands of files before the tools work.
 
+The first collection milestone is at least five distinct players per game. Use permitted footage from various sources to fill gaps, then aim for fifteen distinct players per game where possible. Multiple channels or accounts for the same player count once.
+
 ## Inputs / outputs
 
 | | |
@@ -23,7 +25,7 @@ Personal clips are perfect for **building** the pipeline, but the interim write-
 
 ## Known design choices (from proposal)
 
-- Primary: personal + friends’ clips; public Twitch/YouTube/etc. **only where terms permit**
+- Primary: personal + friends’ clips; public footage **only where terms permit**
 - Fallbacks: **Gamed** (Valorant, CS2), **Gameplay Images** / **MineRL** (Minecraft)
 - LoL / OW2 / Marvel Rivals: no full public frame dataset found → esports / popular streamers where allowed
 - Cap any one channel (incl. pro or personal) at ≈ **1/15** of that game’s frames

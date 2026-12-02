@@ -2,7 +2,7 @@
 
 **Stage:** 2 — Data quality  
 **Status:** planned (outline; to be specified before building)  
-**Back to:** [ROADMAP.md](../ROADMAP.md) · [clip sorter](clip-sorter.md) · [label review](label-review.md) · [YouTube links and content types](clip-link-youtube.md)
+**Back to:** [ROADMAP.md](../ROADMAP.md) · [clip sorter](clip-sorter.md) · [label review](label-review.md) · [Web video links and content types](clip-link-web.md)
 
 ## What it would do
 
@@ -29,7 +29,7 @@ Menus, lobbies, loading screens, scoreboards and the game's own replays stay the
 ## Depends on
 
 - [Label review](label-review.md) (scoring frames with a trained model, review page patterns).
-- [YouTube links and content types](clip-link-youtube.md) (`esports_vod` and `streamer_overlay` clips are the first candidates).
+- [Web video links and content types](clip-link-web.md) (`esports_vod` and `streamer_overlay` clips are the first candidates).
 
 ## Open before specifying
 

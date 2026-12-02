@@ -35,6 +35,7 @@ from game_frame_classifier.clip_fetch.users import (
 )
 from game_frame_classifier.clip_fetch.download import YOUTUBE_FORMAT
 from game_frame_classifier.clip_fetch.naming import clip_file_name
+from game_frame_classifier.sourcing.labels import normalize_handle
 from game_frame_classifier.sourcing.timeinfo import parse_filename_time
 
 
@@ -269,6 +270,7 @@ def test_run_logs_hints_skip_and_limit(tmp_path: Path):
             "other_name": "",
             "content_type": "",
             "content_type_origin": "",
+            "players": "",
         }
     ]
 
@@ -964,6 +966,13 @@ def test_list_channel_writes_file_and_uploader(tmp_path: Path):
 def test_proposed_source_prefixes():
     assert proposed_source("Example Channel", prefix="yt") == "yt_example_channel"
     assert proposed_source("Uploader A!", prefix="friend") == "friend_uploader_a"
+    # Long uploader titles must still round-trip through normalize_handle (sorter rule).
+    long_name = "Very Long Example Uploader Title With Many Words Here"
+    src = proposed_source(long_name, prefix="yt")
+    assert src == normalize_handle(src)
+    assert len(src) <= 24
+    assert src.startswith("yt_")
+    assert proposed_source(long_name, prefix="yt") != f"yt_{normalize_handle(long_name)}"
     assert set(CONTENT_TYPES) == {"esports_vod", "gameplay", "streamer_overlay", "mixed"}
     assert parse_content_type("mixed") == "mixed"
     assert parse_content_type("gameplay,mixed") == "gameplay,mixed"

@@ -1,12 +1,12 @@
-# Channel sampling for `gfc-fetch-clips` (version 1.3)
+# Channel sampling for `gfc-fetch-clips` (version 1.6)
 
 **Stage:** 1 — Collection  
 **Status:** implemented  
-**Back to:** [ROADMAP.md](../ROADMAP.md) · [YouTube links and channel listing](clip-link-youtube.md) · [clip link downloader](clip-link-downloader.md) · [clip sorter](clip-sorter.md)
+**Back to:** [ROADMAP.md](../ROADMAP.md) · [Web video links and uploader listing](clip-link-web.md) · [clip link downloader](clip-link-downloader.md) · [clip sorter](clip-sorter.md)
 
 ## What it does
 
-Given a YouTube channel (not a single video), download footage until a time budget is met, picking videos at random with a lean towards recent uploads. Two modes:
+Given a supported uploader URL (not a single video), download footage until a time budget is met, picking videos at random with a lean towards recent uploads. Two modes:
 
 - **`new`**: download until about `--max-time` hours of *new* videos from the channel (not downloaded before) are obtained.
 - **`total`**: ensure the channel has at least `--max-time` hours *held* locally: download more when below; do nothing when already at or above. Never removes or archives.
@@ -15,26 +15,38 @@ Before download, a local preview page shows thumbnails and titles so non-gamepla
 
 ## Rules
 
-- **Channels only.** A single video link, a playlist or a search URL is refused (exit 2). Same permission, source naming and web / contributor labels as the [YouTube spec](clip-link-youtube.md): a new channel is accepted as `yt_<handle>`; an existing uploader row (for example a contributor's `friend_<handle>` source) decides the source.
+- **Channels only.** A single video link, a playlist or a search URL is refused (exit 2). Same permission, source naming and web / contributor labels as the [web video spec](clip-link-web.md): a new uploader receives a web source label; an existing uploader row (for example a contributor's `friend_<handle>` source) decides the source.
 - **No account access**, public or unlisted videos only, 720p cap as in 1.2.
 - **No per-video length cap** in `--channel` mode (`--max-minutes` does not apply). Budget is total time, not clip length.
+- **Uncapped preview.** `--uncapped` lists every eligible upload with all selections initially off. Only explicitly kept videos download, with no duration ceiling or reserve. Each selected video requires one verified player alias. Leave videos with unknown or changing player perspective off until they can be attributed.
+- **Player attribution.** Use the same alias for the same player across channels. An uncapped download is stored under `yt_player_<alias>`, with the original uploader separately recorded in the fetch log. The sorter uses that player source. Group it with any existing source for the same person through `source_groups` before splitting. Training caps still apply.
 - **Nothing is deleted or archived.** `total` never shrinks the set.
 - **Reproducible.** The pick is recorded in a links file with its seed.
 
 ## Usage
 
 ```text
-gfc-fetch-clips --channel https://www.youtube.com/@<handle>                                    # ~3 h new (mode new)
-gfc-fetch-clips --channel https://www.youtube.com/@<handle> --max-time 2 --mode total           # at least 2 h held
+gfc-fetch-clips --channel "<uploader-url>"                                    # ~3 h new (mode new)
+gfc-fetch-clips --channel "<uploader-url>" --max-time 2 --mode total           # at least 2 h held
 gfc-fetch-clips --channel <url> --max-time 3 --recency-bias 3 --seed 7 --game Minecraft --content-type gameplay
 gfc-fetch-clips --channel <url> --dry-run                                                      # print the plan, change nothing
 gfc-fetch-clips --channel <url> --no-preview                                                   # skip the keep/skip page
+gfc-fetch-clips --channel <url> --uncapped                                                     # pick videos and player aliases in the preview
+gfc-fetch-clips --channel-queue <local-shortlist-state.json>                                   # together in one preview
+gfc-fetch-clips --link-review <links.txt> --game Minecraft                                     # explicit videos and playlists
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--channel URL` | The channel (`@handle`, `/channel/<id>`, with or without `/videos`) |
+| `--channel-queue FILE` | Review channels marked `Use` in the local shortlist state on one scrolling page, then download the submitted channels serially. |
+| `--link-review FILE` | Review only the individual videos and playlist entries listed in a file, one URL per line. Individual link metadata includes title and duration. Each section starts at the default 3-hour budget and can be made uncapped in the preview. |
+
+Link review offers a separate **Multiple players** option. Enable it to enter a player alias for each selected video. Otherwise, the downloader files each clip under its uploader source. Playlist listings initially fetch 24 entries, with subsequent pages fetched when **Show more** is clicked.
+
+Individual video links are grouped by uploader in the preview. Each uploader has its own time budget and controls. A link with unavailable uploader metadata gets its own section.
 | `--max-time H` | Hours (float > 0); default **3.0** (same as the contributor footage budget). Target for `new` / minimum for `total` |
+| `--uncapped` | Select videos in the preview without a time budget. Requires the preview and `new` mode. Mutually exclusive with `--max-time`. The local channel shortlist remembers this option per channel and includes it in the preview command. |
 | `--mode new\|total` | Default `new` |
 | `--recency-bias B` | Float >= 0, default 2.0. 0 = uniform; larger = stronger lean to recent uploads |
 | `--seed S` | Integer; default random. The seed used is always printed and written to the picks file |
@@ -52,7 +64,7 @@ gfc-fetch-clips --channel <url> --no-preview                                    
 4. **Held videos.** A video of this channel is *held* when its id is in the fetch log with `status = ok` for this channel (`uploader_id = yt:<channel_id>`) and a file whose name ends in `__<id>.mp4` exists under `data/incoming_clips/<source>/` or under `data/raw/**/<source>/`. The id is the last `__`-separated token of the file name stem. Held duration sums listing `duration` for those ids (0 when unknown).
 5. **Time budget and overshoot.** Let `T` be `--max-time` in seconds. The hard ceiling for a fill is `T * 1.2` (20 % overshoot). Walk candidates in pick order: take a video if adding its duration keeps accrued time ≤ ceiling; if it would exceed the ceiling, **skip it** and try the next. If none of the remaining fit, **stop under budget** (do not keep searching for a shorter clip outside the prepared pool). Whole videos only; never cut a file.
 6. **Preview buffer.** Before the keep/skip page, take a prefix of the pick order whose cumulative duration is about **2 × T** (or the rest of the channel). That pool is shown in the preview.
-7. **Preview page.** Local browser page: each item shows the YouTube thumbnail (`https://i.ytimg.com/vi/<id>/hqdefault.jpg`), title, duration and index. All start **on**. Digit keys `1`–`9` and `0` (tenth) toggle items on the current page of ten; `[` / `]` change page; Enter submits. Toggled-off items are dropped. Remaining (**kept**) items stay in pick order and then the time-budget walk (step 5) selects what to download. After preview, downloads and failed-pick replacements use **only** kept items — never a video that was toggled off or never shown.
+7. **Preview page.** Local browser page: each item shows the video thumbnail, title, duration and index. All start **on**. Digit keys `1`–`9` and `0` (tenth) toggle items on the current page of ten; `[` / `]` change page; Enter submits. Toggled-off items are dropped. Remaining (**kept**) items stay in pick order and then the time-budget walk (step 5) selects what to download. After preview, downloads and failed-pick replacements use **only** kept items — never a video that was toggled off or never shown.
 8. **Mode `new`.** Candidates exclude every video id the fetch log already lists with `status = ok` for this channel (even if the file is gone). Accrued starts at 0; fill until about `T` of new downloads (with overshoot rules). A pick that ends `skipped_long`, `failed` or unavailable is replaced by the next remaining candidate under the same budget rules (after preview: next remaining **kept** only), until the budget is met or candidates run out (report the shortfall; exit 0).
 9. **Mode `total`.** Let `held_s` be held duration from step 4.
    - `held_s >= T`: do nothing and say so.
@@ -60,9 +72,17 @@ gfc-fetch-clips --channel <url> --no-preview                                    
 10. **Picks file.** Write `data/clip_links/<YYYY-MM-DD>_yt_<handle>_sample.txt` (or `--out`) with a `#` header (channel, channel id, date, mode, max_time_h, seed, recency bias, held_s before, picks, downloaded_s, shortfall_s) and one `<url>,<Game>,<content_type>` line per downloaded pick (empty fields where not given). Rejected preview items are listed as `# skipped_preview: <id> <title>` lines.
 11. **Download** through the existing `clip_fetch.download.run` with `LinkEntry` items, so uploader rows, naming, hints and the fetch log work as before. Print the sample summary after the normal summary: mode, picks, downloaded_s, replaced, shortfall_s, seed.
 12. **`--dry-run`** performs steps 1–6 and 8–9 using only the listing and local files and prints the plan; it writes no file and opens no preview.
-13. **Errors.** Not a channel URL, `--max-time` ≤ 0, `--recency-bias` below 0, a mode other than `new` / `total`, or flags combined as above: exit 2 with a one-line message. A listing or network failure: exit 1.
+13. **Uncapped.** The preview shows eligible new uploads in listing order, each off by default. A selected upload is either one verified player (enter a 1–14 character alias → `yt_player_<alias>`) or **Multi-source** (toggle on, no aliases → one file under `yt_ms_<video_id>`). Multi-source means anonymous variety for training only: the splitter never assigns `yt_ms_*` to val / test_session / test_source, and these clips do not count toward the person-independence floor. The picks file uses an `_uncapped_sample.txt` suffix. An empty selection writes nothing. The uncapped dry run lists the pool size without choosing or downloading anything.
+14. **Errors.** Not a channel URL, `--max-time` ≤ 0, `--recency-bias` below 0, a mode other than `new` / `total`, or flags combined as above: exit 2 with a one-line message. A listing or network failure: exit 1.
 
 ## Decisions
+
+- **Multi-source** (renamed from Mixed-player; user 2026-11-21; toggle-only 2026-11-21): compilations may be collected without a channel time limit. Mark Multi-source in the preview (no player aliases). The file is stored once under `yt_ms_<video_id>` as anonymous train-only variety; do not name the people in the clip. Frames go to **train only** (splitter never assigns `yt_ms_*` to val / test_session / test_source) and do not count toward the five-player floor.
+
+- The local channel inventory shows New, In use, Archived and Disabled. New and In use can enter a review batch with a game marked Use. Archived clips stay eligible, and archived channels are omitted from review. Disabled channels are omitted from review and their downloaded clips are left out of future splits by matching clip SHA-256 to the original uploader in the fetch log. Changing the inventory preserves media, provenance and frozen split manifests.
+
+- **Batch preview** (2026-11-20). Each channel has a separate section with its approved games and saved budget mode. All videos start off in the batch, and one submission authorises the selection for all channels. Only selected uploads are eligible for download. Downloads run one channel at a time and stop on rate limiting. A channel with no selected videos is skipped.
+- Batch sections show 24 videos initially. **Show more videos** reveals the next 24 and keeps existing selections. Capped channels can review beyond the initial buffer and retain the same download budget. Uncapped alias fields suggest aliases from successful prior downloads and from other fields in the current preview.
 
 - Weighted random pick towards recent uploads, two modes `new` and `total` (user, 2026-11-19).
 - **Budget is time, not video count:** `--max-time` hours, default **3.0**, matching the contributor footage budget (user, 2026-11-19).
@@ -97,7 +117,7 @@ Smoke (real network, no download): `gfc-fetch-clips --channel <small channel URL
 - [x] Overshoot stays within 20 %; otherwise stops under budget
 - [x] Preview can toggle items off; buffer supplies replacements
 - [x] `--dry-run` writes nothing
-- [x] Docs updated: this spec (status `implemented`), [clip-link-youtube.md](clip-link-youtube.md) (see-also line), ROADMAP row 4e.3 (reviewer at merge)
+- [x] Docs updated: this spec (status `implemented`), [web video spec](clip-link-web.md) (see-also line), ROADMAP row 4e.3 (reviewer at merge)
 
 ## Build instructions
 

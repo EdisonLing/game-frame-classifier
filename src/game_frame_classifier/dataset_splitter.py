@@ -334,6 +334,11 @@ def _source_kind(source: str) -> str:
     return "personal"
 
 
+def is_multi_source(source: str) -> bool:
+    """Multi-source compilations (yt_ms_*): train only; never unseen-player eval."""
+    return isinstance(source, str) and source.startswith("yt_ms_")
+
+
 def source_selected(source: str, kind: str, config: dict[str, Any]) -> bool:
     """Whether a source participates in this split policy (toggle for public / personal runs)."""
     if source in config["exclude_sources"]:
@@ -522,6 +527,8 @@ def _print_plan(sessions: list[dict[str, Any]], slot_by_clip: dict[str, list[dic
 
 def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: bool = False, freeze: bool = False) -> dict[str, Any]:
     """Build or report a stable split according to a policy."""
+    from .channel_policy import disabled_clip_hashes
+
     config = load_config(config_path)
     manifests = data_root / "manifests"
     slots_path, clips_path = manifests / "slots_clean.csv", manifests / "clips_index.csv"
@@ -539,6 +546,18 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
     if unknown:
         raise SplitterError(f"clips_index has games outside the label set: {', '.join(unknown)}", 2)
     slots, clips, excluded = apply_source_selection(slots, clips, config)
+    try:
+        disabled_hashes = disabled_clip_hashes(data_root)
+    except (OSError, ValueError) as exc:
+        raise SplitterError(str(exc), 2) from exc
+    disabled_keys = {key for key, clip in clips.items() if clip.get("clip_sha256") in disabled_hashes}
+    if disabled_keys:
+        excluded.extend({"slot_id": slot["slot_id"], "clip_key": slot["clip_key"],
+                         "game": slot["game"], "source": slot["source"], "session": "",
+                         "split": "", "reason": "disabled_uploader"}
+                        for slot in slots if slot["clip_key"] in disabled_keys)
+        slots = [slot for slot in slots if slot["clip_key"] not in disabled_keys]
+        clips = {key: clip for key, clip in clips.items() if key not in disabled_keys}
     slots, limited = apply_source_limits(slots, config)
     source_to_group = resolve_source_groups(
         config["source_groups"],
@@ -552,6 +571,8 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
     output = manifests / "splits" / config["split_id"]
     ledger_path, freeze_path = output / "ledger.csv", output / "freeze.json"
     frozen = freeze_path.is_file()
+    if frozen and disabled_keys and not plan:
+        raise SplitterError("Disabled uploaders affect this frozen split. Use a new split id.", 1)
     if reset and frozen:
         raise SplitterError("--reset is refused for a frozen split", 1)
     if plan:
@@ -591,9 +612,13 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
         is_holdout = any(
             _is_heldout(clip, heldout, holdout_other) for clip in session_clips
         )
+        is_multi = any(is_multi_source(clip.get("source", "")) for clip in session_clips)
         known_splits = {entry["split"] for entry in known}
         bridge = len(known_splits) > 1
-        if is_holdout:
+        if is_multi:
+            # Multi-source: train only (may overlap held-out people; not for person-indep eval).
+            chosen = "train"
+        elif is_holdout:
             chosen = "test_source"
         elif known:
             chosen = max(known_splits, key=SPLIT_RANK.__getitem__)
@@ -608,7 +633,15 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
                     unused.append({"slot_id": slot["slot_id"], "clip_key": clip_key, "game": session["game"], "source": session["source"], "session": session["session"], "split": "", "reason": "bridges_splits"})
                 continue
             split = old["split"] if frozen and old else chosen
-            if old and not frozen and SPLIT_RANK[old["split"]] < SPLIT_RANK[chosen]:
+            if is_multi and not frozen:
+                if old and old["split"] != "train":
+                    reassigned.append({
+                        "clip_key": clip_key, "from_split": old["split"], "to_split": "train",
+                        "run_utc": now, "reason": "multi_source_train_only",
+                    })
+                    old["split"] = "train"
+                split = "train"
+            elif old and not frozen and SPLIT_RANK[old["split"]] < SPLIT_RANK[chosen]:
                 reassigned.append({"clip_key": clip_key, "from_split": old["split"], "to_split": chosen, "run_utc": now, "reason": "bridges_splits"})
                 old["split"] = chosen
                 split = chosen

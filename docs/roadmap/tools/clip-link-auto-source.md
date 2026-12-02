@@ -6,18 +6,18 @@
 
 ## What it does (high level)
 
-One links file can hold Medal clips from many people. The downloader reads each clip's uploader from Medal's metadata and puts the clip under a source for that uploader, so different people are separate sources without sorting the links by hand. A local uploader file maps each Medal account to a source name and records whether its clips may be used; a new uploader is accepted automatically as `friend_<username>` (with `--ask`, the downloader asks instead). The clip sorter then labels the whole download folder at once and keeps each clip's source. Automatic sources are the default; `--source` stays as an override that puts every link under one source.
+One links file can hold clips from many people. The downloader reads each clip's uploader from source metadata and puts the clip under a source for that uploader, so different people are separate sources without sorting the links by hand. A local uploader file maps each account to a source name and records whether its clips may be used; a new uploader is accepted automatically as `friend_<username>` (with `--ask`, the downloader asks instead). The clip sorter then labels the whole download folder at once and keeps each clip's source. Automatic sources are the default; `--source` stays as an override that puts every link under one source.
 
 ## Why we need it
 
-Sources are what the splitter caps (D33) and groups (`source_groups`), and what run reports break results down by. With one `--source` per run, a mixed list from a clip-sharing group either lands under one wrong source or has to be split by person first. Medal's metadata already names the uploader (spike, 2026-11-18: `uploader`, `uploader_id`, `uploader_url` present for every clip).
+Sources are what the splitter caps (D33) and groups (`source_groups`), and what run reports break results down by. With one `--source` per run, a mixed list from a clip-sharing group either lands under one wrong source or has to be split by person first. The metadata already names the uploader (spike, 2026-11-18: `uploader`, `uploader_id`, `uploader_url` present for every clip).
 
 ## Where the files live
 
 | Path | Holds | Written by | Kept |
 |---|---|---|---|
 | `data/clip_links/<YYYY-MM-DD>_<label>.txt` | Link lists as received, one per batch | The person collecting | Permanent; tools never change them |
-| `data/clip_links/medal_users.csv` | Uploader → source and permission | The downloader (new rows), the person (edits) | Permanent |
+| the local uploader registry | Uploader → source and permission | The downloader (new rows), the person (edits) | Permanent |
 | `data/incoming_clips/<source>/` | Downloaded videos | The downloader | Working copy; the source of truth for frames until sorted |
 | `data/incoming_clips/fetch_log.csv`, `hints.csv` | One log and one hints file for all sources | The downloader | Permanent with the videos |
 | `data/raw/<Game>/<source>/` | Labelled clips | The sorter (copies) | Permanent |
@@ -28,14 +28,14 @@ Sources are what the splitter caps (D33) and groups (`source_groups`), and what 
 
 | | |
 |---|---|
-| **Reads** | Links files or a folder of them; `data/clip_links/medal_users.csv`; Medal metadata |
-| **Writes** | `data/incoming_clips/<source>/`, `data/incoming_clips/fetch_log.csv`, `data/incoming_clips/hints.csv`; rows of `medal_users.csv` |
-| **Then** | `gfc-sort-clips data/incoming_clips --accept-hints` (labels by Medal game tag and copies into `data/raw/`), or without the flag to check clips in the page |
+| **Reads** | Links files or a folder of them; the local uploader registry; source metadata |
+| **Writes** | `data/incoming_clips/<source>/`, `data/incoming_clips/fetch_log.csv`, `data/incoming_clips/hints.csv`; rows of the uploader registry |
+| **Then** | `gfc-sort-clips data/incoming_clips --accept-hints` (labels by the supplied game hint and copies into `data/raw/`), or without the flag to check clips in the page |
 
 ## Usage
 
 ```text
-gfc-fetch-clips data/clip_links/2026-11-18_medal.txt           # automatic sources (default)
+gfc-fetch-clips data/clip_links/links.txt           # automatic sources (default)
 gfc-fetch-clips data/clip_links                                # every .txt in the folder, in name order
 gfc-fetch-clips <links.txt> --source friend_alex               # override: all links to one source
 gfc-fetch-clips <links.txt> --ask                              # ask before using each new uploader
@@ -50,7 +50,7 @@ gfc-sort-clips <folder> --source tester                        # override, as be
 | `--source` | Override: every link goes to this source; uploaders are still logged, no permission check |
 | `--ask` | Ask before using each new uploader (needs a terminal; exit 2 without one). Default: accept as `friend_<username>` |
 | `--refetch-missing` | Download again clips logged `ok` whose file is no longer anywhere under `data/incoming_clips/` |
-| `--users` | Uploader file (default `data/clip_links/medal_users.csv`) |
+| `--users` | Uploader file (default the local uploader registry) |
 | `--data-root`, `--pause-s`, `--limit`, `--dry-run` | As in 1.0 |
 
 Exit codes: `0`, `1`, `2`, `3` as in 1.0; `4` some links wait for an uploader decision (only when `allowed` is left empty by hand and the run cannot decide it; not reached in normal use).
@@ -60,7 +60,7 @@ Exit codes: `0`, `1`, `2`, `3` as in 1.0; `4` some links wait for an uploader de
 1. **Read links** from every file given (folders expanded to their `*.txt` in name order), as in 1.0, de-duplicated across files keeping first order.
 2. **Skip finished clips.** A clip whose `clip_id` has any `ok` row in `fetch_log.csv` is skipped, whether or not its file still exists (sorted or trashed clips are never fetched again). With `--refetch-missing`, an `ok` clip is fetched again only when no file ending in `__<clip_id>.mp4` exists anywhere under `data/incoming_clips/` (including `_archive/`).
 3. **Metadata pass** (automatic mode only). For each link not skipped, read metadata without downloading (`extract_info(download=False)`), pausing `--pause-s` between requests. Take `uploader_id` (string) and `uploader` (display name). A clip without `uploader_id` is logged `failed` with error `no uploader in metadata; use --source`. HTTP 429 stops the run as in 1.0 (exit 3).
-4. **Uploader decisions.** Look up each `uploader_id` in `medal_users.csv` (`uploader_id, uploader, source, allowed, first_seen, note`):
+4. **Uploader decisions.** Look up each `uploader_id` in the uploader registry (`uploader_id, uploader, source, allowed, first_seen, note`):
    - `allowed = yes`: use its `source`.
    - `allowed = no`: log the link `not_allowed`; do not download.
    - Not in the file, or `allowed` empty, **by default** (decided 2026-11-19): saved with `allowed = yes`, source `friend_<normalize_handle(uploader)>`, note `auto`, without asking. To block someone, set `allowed = no` in the file; their clips are skipped from then on (clips already downloaded stay).
@@ -86,7 +86,7 @@ Exit codes: `0`, `1`, `2`, `3` as in 1.0; `4` some links wait for an uploader de
 
 - Never download a clip whose uploader is `no`.
 - Never write uploader names, ids or links into tracked files, test data or commit messages; tests use made-up uploaders.
-- Never change or delete a link list in `data/clip_links/`, or an existing row of `medal_users.csv`.
+- Never change or delete a link list in `data/clip_links/`, or an existing row of the uploader registry.
 - Never use cookies or logins (as in 1.0).
 
 ## Testing
@@ -104,7 +104,7 @@ Exit codes: `0`, `1`, `2`, `3` as in 1.0; `4` some links wait for an uploader de
 ## Acceptance checks
 
 - [x] A mixed links file lands in one folder per uploader, with no `--source`
-- [x] New uploaders are accepted as `friend_<username>` (or asked with `--ask`) and remembered in `data/clip_links/medal_users.csv`
+- [x] New uploaders are accepted as `friend_<username>` (or asked with `--ask`) and remembered in the local uploader registry
 - [x] Denied uploaders are never downloaded
 - [x] Sorted or trashed clips are not downloaded again
 - [x] `gfc-sort-clips data/incoming_clips` copies each clip under its own source

@@ -197,6 +197,26 @@ def test_holdout_source_only_in_test_source(tmp_path) -> None:
     assert {row["source"] for row in _read(out / "test_source.csv")} == {"held"}
 
 
+def test_multi_source_clips_train_only(tmp_path) -> None:
+    data = tmp_path / "data"
+    clips = [
+        {"source": "a", "recorded_start_utc": f"2026-01-0{day}T00:00:00Z"} for day in range(1, 6)
+    ] + [
+        {"source": "yt_ms_abcdefghijk", "source_kind": "web",
+         "recorded_start_utc": f"2026-02-0{day}T00:00:00Z"} for day in range(1, 4)
+    ]
+    write_split_inputs(data, clips)
+    run_split(data, write_split_config(tmp_path / "split.json"))
+    out = data / "manifests/splits/v1"
+    multi_rows = []
+    for split in ("train", "val", "test_session", "test_source"):
+        for row in _read(out / f"{split}.csv"):
+            if row["source"] == "yt_ms_abcdefghijk":
+                multi_rows.append((split, row["clip_key"]))
+    assert multi_rows
+    assert all(split == "train" for split, _ in multi_rows)
+
+
 def test_other_label_holdout_and_name_report(tmp_path) -> None:
     data = tmp_path / "data"
     clips = [

@@ -9,7 +9,7 @@ Raw media stays **local** (`data/raw/`, `data/frames/`, `data/manifests/` are gi
 data/
   README.md          # short pointer (tracked)
   raw/               # source videos/clips (local only) — collect here
-  clip_links/        # link lists as received and the Medal uploader file (local only, permanent)
+  clip_links/        # link lists as received and the uploader registry (local only, permanent)
   received_originals/  # files sent outside the kit (zips of original videos), kept as received; backup only
   incoming_clips/    # gfc-fetch-clips downloads (local only), then gfc-sort-clips
   sorting/           # clip sorter sessions (sheets cache, decisions, apply reports)
@@ -40,12 +40,12 @@ What people shared as links, kept so downloads can be rebuilt (`gfc-fetch-clips 
 ```text
 data/clip_links/
   <YYYY-MM-DD>_<label>.txt   # one link per line (url[,game[,content_type]]), one file per batch
-  medal_users.csv            # uploader -> source, permission, optional content_type tag (Medal and YouTube)
+  <uploader registry>        # uploader, source, permission, optional content_type tag
 ```
 
 ## Incoming clips (`data/incoming_clips/`)
 
-Downloads from contributor Medal and YouTube links (`gfc-fetch-clips`), before labelling with the clip sorter.
+Downloads from contributor clip links (`gfc-fetch-clips`), before labelling with the clip sorter.
 
 ```text
 data/incoming_clips/
@@ -123,7 +123,7 @@ data/raw/
       VALORANT_replay_....mp4
 ```
 
-`<source>` ≈ channel for the ~1/15 cap (you, a friend, a streamer name, etc.). Friends' clips placed by `gfc-sort-clips` use a `friend_<handle>` source name (for example `friend_alex`); derive and the splitter treat `friend_*` as `contributor`. A YouTube channel with no agreement from its owner uses `yt_<handle>` (kind `web`: downloaded from the public web, no licence, never redistributed, not used for public examples). Pair a friend's raw source with their kit packs through `source_groups` in `config/split.json`.
+`<source>` ≈ channel for the ~1/15 cap (you, a friend, a streamer name, etc.). Friends' clips placed by `gfc-sort-clips` use a `friend_<handle>` source name (for example `friend_alex`); derive and the splitter treat `friend_*` as `contributor`. Web footage is tracked as kind `web`. Source labels record provenance. Media stays local unless approved for redistribution. Pair a friend's raw source with their kit packs through `source_groups` in `config/split.json`.
 
 ### Clip sorter sessions (`data/sorting/`)
 

@@ -25,9 +25,13 @@ AskFn = Callable[[str], str]
 
 
 def proposed_source(uploader: str, prefix: str = "friend") -> str:
+    """Build a source that survives the sorter round-trip (normalize_handle(s) == s)."""
     handle = normalize_handle(uploader)
     base = prefix if prefix else "friend"
-    return f"{base}_{handle}" if handle else f"{base}_"
+    # Prefix after the first truncate can exceed 24 chars or leave a trailing "_";
+    # normalise again so folder names stay valid for gfc-sort-clips.
+    raw = f"{base}_{handle}" if handle else base
+    return normalize_handle(raw) or base
 
 
 def validate_source(text: str) -> str:
