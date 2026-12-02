@@ -82,7 +82,7 @@ START HERE.bat <folder> [--game Valorant|Other|Mixed] [--other-name Apex_Legends
                [--budget-hours N] [--yes] [--include-packed] [--no-zip] [--output <dir>] [--no-open]
 ```
 
-**Mixed folder (`--game Mixed` / menu *(mixed)*):** for contributors who keep every game in one folder with Medal-style names (`Title__YYYY-MM-DD__HH-MM-SS.ext`). The kit auto-detects that format only (§9a), assigns each clip to a target game or to `Other` (`other_name` = `mixed_other`), applies the footage budget **independently per category** (default 3 h of each), and writes one ordinary single-game pack per category. Filenames that are not in the supported format, or that match more than one target game, are skipped and listed. Pack format and ingest are unchanged.
+**Mixed folder (`--game Mixed` / menu *(mixed)*):** for contributors who keep every game in one folder with timestamped filenames (`Title__YYYY-MM-DD__HH-MM-SS.ext`). The kit auto-detects that format only (§9a), assigns each clip to a target game or to `Other` (`other_name` = `mixed_other`), applies the footage budget **independently per category** (default 3 h of each), and writes one ordinary single-game pack per category. Filenames that are not in the supported format, or that match more than one target game, are skipped and listed. Pack format and ingest are unchanged.
 
 ---
 
@@ -285,7 +285,7 @@ Filename patterns (first match wins, digits validated as a real date between 201
 | `YYYY.MM.DD - HH.MM.SS` | NVIDIA App / ShadowPlay |
 | `YYYY-MM-DD HH-MM-SS` / `YYYY-MM-DD_HH-MM-SS` | OBS, Windows Game Bar |
 | `YYYY.MM.DD-HH.MM` | Valorant replays |
-| `YYYYMMDD_HHMMSS` / `YYYYMMDD-HHMMSS` | Steam, Medal, ShareX, phones |
+| `YYYYMMDD_HHMMSS` / `YYYYMMDD-HHMMSS` | Steam, ShareX, phones, other recorders |
 | `YYYY-MM-DD` (date only) | Folder names; time left empty |
 
 Container times flagged as obviously wrong (before 2010, or `1970`/`1904` epochs) are ignored. The pack manifest also records the PC's timezone (§6.2). Game patch or season is not looked up on the friend's PC; I derive it from `recorded_start_utc` after ingest.
@@ -527,7 +527,7 @@ Zip ≈ unzipped (stored JPEGs).
 | Running inside the zip | Launcher detects missing runtime and explains |
 | Low disk space | Pre-checks; graceful stop; resumable |
 | Interrupted run | Per-clip `done.json`; same folder + game + recipe resumes |
-| Watermarks / overlays (Medal, FPS counters) | Kept (gameplay pixels); `encoder_tag` + notes allow shortcut analysis later |
+| Recorder watermarks and FPS overlays | Kept (gameplay pixels); `encoder_tag` + notes allow shortcut analysis later |
 
 ### 9b. Known issues
 
@@ -672,6 +672,7 @@ Problems? Send output\...\run_log.txt to {collector_contact}.
 
 ## Related
 
+- [frame-export-concurrency.md](frame-export-concurrency.md) (proposed multi-process support)
 - [quality-encoder.md](quality-encoder.md) (D22 primitive)
 - [frame-extractor.md](frame-extractor.md)
 - [data-layout.md](../../data-layout.md)
