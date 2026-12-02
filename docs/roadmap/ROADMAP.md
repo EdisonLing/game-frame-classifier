@@ -228,7 +228,7 @@ Package what exists; keep text short and figure-heavy.
 | 4f | [Label review](tools/label-review.md) | 2 | specified | Flag frames a model disagrees with; quarantine, confirm or relabel; out-of-fold for train |
 | 4h | [Ingest stills](tools/ingest-stills.md) | 1 | **implemented** | Labelled still images to frame_sources clips; dataset groups kept whole, made-up groups marked; licence gate for public sources |
 | 4g | [Public dataset licences](tools/public-licenses.md) | 1 | **implemented** | Save each public dataset's licence before its media; generated attribution document for active sources; per-split licence list |
-| 4i | [Scene splitter](tools/scene-splitter.md) | 2 | planned | Split VODs into game and non-game sections (proposed by cuts and the model, confirmed in a page); per-frame labels |
+| 4i | [Scene splitter](tools/scene-splitter.md) | 2 | **implemented** (CLI) | Suggest cuts and optional model review hints; extract only confirmed gameplay ranges |
 | 5 | [Dataset splitter](tools/dataset-splitter.md) | 2 | **implemented** | Sessions, ledger splits, tiers, data tables, train cap, source groups |
 | 6 | [Dataset loader and augmentation](tools/dataset-loader.md) | 2 | **implemented** | Shared reader + train transforms |
 | 7 | [Source acquisition](tools/source-acquisition.md) | 3 | planned | — |

@@ -13,7 +13,8 @@ from game_frame_classifier.frame_export import cli as frame_export_cli
 from game_frame_classifier.frame_export import paths as frame_export_paths
 from game_frame_classifier.ingest_pack import main as ingest_main
 from game_frame_classifier.make_sources import MIXED_SKIP_DETAIL, main
-from game_frame_classifier.sourcing.ffbin import find_tools
+from game_frame_classifier.scene_splitter import main as scenes_main
+from game_frame_classifier.sourcing.ffbin import find_tools, run_capture
 from game_frame_classifier.sourcing.hashing import sha256_file
 from game_frame_classifier.sourcing.recipe import load_recipe
 from tests.helpers.ffmpeg_fixtures import make_testsrc_video
@@ -44,6 +45,44 @@ def _tree_snapshot(root: Path) -> dict[str, tuple[int, int]]:
         for p in root.rglob("*")
         if p.is_file()
     }
+
+
+@requires_ffmpeg
+def test_mixed_video_needs_confirmed_ranges_and_preserves_clip_buckets(tmp_path):
+    data_root, source_dir = data_tree(tmp_path)
+    source = source_dir / "broadcast.mp4"
+    tools = find_tools()
+    video = run_capture([
+        tools.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=black:s=320x180:r=25:d=4",
+        "-f", "lavfi", "-i", "color=white:s=320x180:r=25:d=8",
+        "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "libx264", source,
+    ])
+    assert video.returncode == 0, video.stderr
+    (source_dir / "content_types.csv").write_text(
+        'file,content_type,content_type_origin\nbroadcast.mp4,"esports_vod,mixed",sorter\n',
+        encoding="utf-8",
+    )
+    proposals = tmp_path / "suggestions.csv"
+    assert scenes_main(["suggest", str(source), "--output", str(proposals)]) == 0
+    assert "4.0,12.0" in proposals.read_text(encoding="utf-8")
+    args = ["--data-root", str(data_root), "--recipe", str(RECIPE), "--cpu"]
+    assert main(args) == 0
+    assert not (data_root / "frame_sources" / "Valorant").exists()
+    assert scenes_main(["confirm", str(source), "--keep", "0:04", "10"]) == 0
+    assert scenes_main(["confirm", str(source), "--keep", "0", "10"]) == 1
+    assert main(args) == 0
+    key = "c" + sha256_file(source)[:12]
+    clip = data_root / "frame_sources" / "Valorant" / "tester" / key
+    metadata = json.loads((clip / "clip.json").read_text(encoding="utf-8"))
+    assert metadata["scene_ranges_s"] == [[4, 10]]
+    assert metadata["content_type"] == "esports_vod"
+    assert {image.name for image in clip.rglob("*.jpg")} == {
+        f"{key}_full_b000001.jpg", f"{key}_crf45_b000001.jpg",
+    }
+    assert main(args) == 0
+    assert scenes_main(["confirm", str(source), "--keep", "0", "10", "--replace"]) == 0
+    assert main(args) == 1
+    assert len(list(clip.rglob("*.jpg"))) == 2
 
 
 @requires_ffmpeg

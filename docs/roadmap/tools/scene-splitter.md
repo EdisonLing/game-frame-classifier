@@ -1,39 +1,42 @@
 # Scene splitter (`gfc-split-scenes`)
 
 **Stage:** 2 — Data quality  
-**Status:** planned (outline; to be specified before building)  
+**Status:** CLI and confirmed-range extraction implemented
+
 **Back to:** [ROADMAP.md](../ROADMAP.md) · [clip sorter](clip-sorter.md) · [label review](label-review.md) · [Web video links and content types](clip-link-web.md)
 
 ## What it would do
 
-Today the clip sorter labels a whole video with one game. Esports VODs and stream recordings mix real gameplay with parts that are not the game: caster desk, player cams, sponsor reads, "be right back" screens, other games. This tool would split such a video into time sections, propose which sections are the game and which are Other, let a person confirm them in a page, and pass the result to the pipeline so each 5-second frame gets the right label (or is left out).
+The clip sorter labels a whole video with one game. Broadcasts can also contain desk shots, player cams, sponsor segments, and other games. The scene splitter proposes cut timestamps and lets a reviewer confirm time ranges to keep under the clip's existing game label.
 
 ## What stays the game's class
 
 Menus, lobbies, loading screens, scoreboards and the game's own replays stay the game's class (D06): they are frames of that game. "Not the game" means content that is not the game at all, such as broadcast desk, camera shots of people, ads and other games' footage.
 
-## Planned approach
+## Review a recording
 
-1. **Candidate cuts.** Shot boundaries with ffmpeg's scene score (`select='gt(scene,T)'`) or PySceneDetect, plus long static stretches, on the source video. A section is the span between two cuts, rounded to the 5-second frame buckets the pipeline already uses.
-2. **Proposal.** Score every 5-second frame of the video with the trained CNN (as label review does) and average per section: sections whose frames are mostly Other, or mostly low-confidence, are proposed as Other; the rest as the clip's game. Before a model exists for a game, every section starts as the clip's game.
-3. **Review page.** An extension of the sorter page: the clip's frames as a timeline strip with the proposed sections coloured; keys to mark a section as the game, Other (with a content name such as `esports_desk`, `player_cam`, `ad`), or unusable; split or merge sections at a frame.
-4. **Output.** `data/raw/<Game>/<source>/segments/<file>.csv` with `start_s, end_s, label, other_name, origin` (`proposed` / `confirmed`).
-5. **Into the pipeline.** Make-sources records the segment of each frame bucket; derive gives frames in Other sections `game = Other` with the section's content name and leaves unusable ones out. The clip stays one unit for splitting, so its game and Other frames always land in the same split (no leakage).
+```text
+gfc-split-scenes suggest "<video>" --output "<review.csv>"
+gfc-split-scenes suggest "<video>" --output "<model-review.csv>" --model-run "<run-dir>" --game Overwatch_2
+gfc-split-scenes confirm "<video>" --keep 00:03:12 00:11:40 --keep 00:15:02 00:22:18
+gfc-make-sources --game Overwatch_2 --source "<source>"
+```
+
+From a checkout, run `python -m game_frame_classifier.scene_splitter` in place of `gfc-split-scenes`. Stage the local recording under its ordinary raw game and source folder before confirming, since the confirmation file is written beside it.
+
+1. **Suggest.** FFmpeg detects visual cuts. The CSV lists intervals between cuts. Optional saved-model inference samples every five seconds and flags timestamps where the expected game has low probability or the top prediction is Other. Shot cuts can be ordinary camera switches. Surprising classifications can be valid gameplay. Use model-free review for footage intended to test the same model.
+2. **Confirm.** Watch the recording and specify the ranges to keep. Times are seconds or player-style timestamps. The start is inclusive and the end is exclusive. The sidecar includes the source video SHA-256 and the confirmed ranges. Use `--replace` to revise a review.
+3. **Extract.** Make-sources reads the review and verifies the hash. It retains only slots whose original bucket target and all paired tier timestamps fall inside a confirmed range. The clip keeps its original ID and timeline, and later stages keep its excerpts together. A mixed clip without a review remains shelved.
+
+Review changes on an already extracted clip require `gfc-make-sources --rebuild <clip-key>`, followed by deriving and cleaning again. If a frozen split refers to that clip's images, keep those images and use a separate data root for the revised ranges. Long recordings can still require decoding or encoding across the recording because range filtering acts on paired samples. Footage budgets use the original recording duration.
 
 ## Why it matters
 
 - Esports and stream VODs become usable training data without throwing away whole videos or teaching the model that a caster desk is Valorant.
-- It gives Other varied, real non-game content (desks, cams, ads) from many people, the gap noted in the results.
-- Its confirmed sections are a hand-labelled sample for measuring how often the model calls non-game content a game.
+- It yields confirmed active-play excerpts for evaluating observer footage separately from player POV.
 
-## Depends on
+## Follow-up
 
-- [Label review](label-review.md) (scoring frames with a trained model, review page patterns).
-- [Web video links and content types](clip-link-web.md) (`esports_vod` and `streamer_overlay` clips are the first candidates).
-
-## Open before specifying
-
-- Whether non-game sections train the Other class (with content names) or are only left out.
-- Which cut detector, and its threshold, measured on a few labelled VODs.
-- Whether short Other sections (under 10 s) are merged into their neighbours.
-- How the page handles videos longer than an hour (load the timeline in chunks).
+- A timeline review page for long recordings.
+- Measuring cut suggestions and review time on labeled broadcasts.
+- Confirmed Other sections with content names and split grouping across game and Other labels.

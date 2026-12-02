@@ -14,7 +14,7 @@ from .ffbin import FFTools, ToolError, run_capture, run_ffmpeg
 from .hashing import jpeg_size, sha256_file
 from .probe import ProbeInfo
 from .recipe import Recipe
-from .sampler import bucket_of, expected_slots, offset_s, pair_tiers, parse_showinfo, select_expr
+from .sampler import Slot, bucket_of, expected_slots, offset_s, pair_tiers, parse_showinfo, select_expr
 
 TONEMAP = (
     "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
@@ -600,6 +600,7 @@ def extract_clip(
     *,
     use_gpu: bool = False,
     decode: gpu.DecodeCheck | None = None,
+    keep_ranges_s: list[list[float]] | None = None,
 ) -> ClipResult:
     """All tiers for one clip into frames_root/<clip_key>/<tier>/; stage is scratch space.
 
@@ -607,6 +608,7 @@ def extract_clip(
     per tier; the result says which encoder made each tier and why any fallback happened.
     decode (separate from use_gpu) decodes on the GPU for codecs whose GPU decode matched
     CPU decode bit for bit; a GPU decode that fails is redone on the CPU.
+    A reviewed range must contain the bucket target and every paired tier timestamp.
     """
     tiers = recipe.tiers
     progress = _Progress(sum(1 if t == "full" else 2 for t in tiers), on_progress)
@@ -646,6 +648,16 @@ def extract_clip(
         pairing = pair_tiers(times, recipe.interval_s, off, 0.5 / info.nominal_fps)
         if not pairing.slots:
             raise ExtractError("no complete slots across tiers")
+        slots = pairing.slots
+        if keep_ranges_s is not None:
+            def inside_review(slot: Slot) -> bool:
+                timestamps = [slot.bucket * recipe.interval_s, *slot.pts.values()]
+                first, last = min(timestamps), max(timestamps)
+                return any(start <= first and last < end for start, end in keep_ranges_s)
+
+            slots = [slot for slot in slots if inside_review(slot)]
+            if not slots:
+                raise ExtractError("no complete slots inside the confirmed scene ranges")
         if recipe.frame_mode == "compact":
             for tier in tiers:
                 derived = stage / f"{tier}_compact"
@@ -655,7 +667,7 @@ def extract_clip(
         if clip_dir.exists():
             shutil.rmtree(clip_dir)
         images: list[ImageRecord] = []
-        for slot in pairing.slots:
+        for slot in slots:
             slot_id = f"{clip_key}:b{slot.bucket:06d}"
             for tier in tiers:
                 dst = clip_dir / tier / f"{clip_key}_{tier}_b{slot.bucket:06d}.jpg"
@@ -689,7 +701,7 @@ def extract_clip(
         tonemapped=info.hdr,
         even_cropped=info.even_crop,
         expected_slots=expected_slots(info.duration_s, recipe.interval_s, info.nominal_fps),
-        slots=len(pairing.slots),
+        slots=len(slots),
         unpaired_dropped=pairing.unpaired_dropped,
         max_align_err_s=pairing.max_align_err_s,
         x264_core=next((e.x264_core for e in encodes.values() if e.x264_core), ""),

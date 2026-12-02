@@ -25,7 +25,7 @@
 | `esports_vod` | Esports broadcast: tournament overlay and frames other than gameplay (casters, replays, desk) | `Q` |
 | `gameplay` | Pure gameplay, no overlay beyond the game's own HUD | `W` |
 | `streamer_overlay` | Gameplay with a streamer overlay (facecam, chat, alerts) | `E` |
-| `mixed` | Flag: clip mixes kinds / needs scene splitting later (can combine with a kind, e.g. `gameplay,mixed`) | `R` |
+| `mixed` | Flag a clip for scene review. Can combine with a kind, e.g. `gameplay,mixed` | `R` |
 
 Empty means not marked. Values outside the table are refused (exit 2 in the CLI, 400 in the page). Content type is **in addition to** the game label (both can be set). Keys are `Q`/`W`/`E`/`R` on the row under `1`–`4` for speed; the page legend lists them; `U` undoes the last content-type or label row if the wrong key was hit.
 
@@ -44,7 +44,7 @@ Empty means not marked. Values outside the table are refused (exit 2 in the CLI,
    - `decisions.csv` gains a `content_type` column and decision values `content`, `unlabel`, `reset`.
    - `--accept-hints` also takes the hint's content type.
    - Apply writes `data/raw/<Game>/<source>/content_types.csv` (`file, content_type, content_type_origin`; Other: under `_other/<name>/<source>/`), adding or replacing that file's row, for every copied clip with a content type.
-7. **Into the pipeline.** `gfc-make-sources` reads `content_types.csv` beside the videos and writes `content_type` and `content_type_origin` into each `clip.json` (empty when absent). Files whose type includes `mixed` (alone or with a kind) are skipped (`status_detail=mixed_content_type`) and never enter `frame_sources` until a scene splitter can produce accurately labelled segments. `gfc-derive-frames` adds both columns to `clips_index` (empty for clips without them). Other tools do not filter on content type yet; run reports can break results down by it.
+7. **Into the pipeline.** `gfc-make-sources` reads `content_types.csv` beside the videos and writes `content_type` and `content_type_origin` into each `clip.json` (empty when absent). Mixed files without a [confirmed scene review](scene-splitter.md) are skipped (`status_detail=mixed_content_type`). Reviewed files contribute only confirmed gameplay frames. `gfc-derive-frames` adds both content columns to `clips_index` for analysis.
 
 ## Usage
 

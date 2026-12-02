@@ -27,6 +27,7 @@ from game_frame_classifier.ingest_pack import (
     load_index,
     save_index,
 )
+from game_frame_classifier.scene_splitter import load_review, review_path
 from game_frame_classifier.sourcing import gpu
 from game_frame_classifier.sourcing.budget import Candidate, select_within_budget
 from game_frame_classifier.sourcing.extract import ClipResult, ExtractError, extract_clip
@@ -401,6 +402,7 @@ def write_clip_json(
     other_name: str = "",
     content_type: str = "",
     content_type_origin: str = "",
+    scene_ranges_s: list[list[float]] | None = None,
 ) -> None:
     missing = [c for c in CLIP_COLUMNS if c not in row]
     if missing:
@@ -411,6 +413,12 @@ def write_clip_json(
         payload["other_name"] = other_name
     payload["content_type"] = content_type
     payload["content_type_origin"] = content_type_origin
+    if scene_ranges_s is not None:
+        if is_mixed_content_type(content_type):
+            from game_frame_classifier.clip_fetch.links import split_content_types
+
+            payload["content_type"], _ = split_content_types(content_type)
+        payload["scene_ranges_s"] = scene_ranges_s
     atomic_write_json(dest / "clip.json", payload)
 
 
@@ -584,12 +592,14 @@ def main(argv: list[str] | None = None) -> int:
                 if source_filter and source != source_filter:
                     continue
                 pending: list[tuple[Path, ProbeInfo, RecordingTimes, str, str]] = []
+                reviewed_ranges: dict[Path, list[list[float]]] = {}
                 for path in iter_videos(source_dir, extensions):
                     videos_found += 1
                     rel = rel_under(source_dir, path)
                     print(f"  {game}/{source}/{rel}")
                     ct_early, _cto_early = content_types.get(path.name, ("", ""))
-                    if is_mixed_content_type(ct_early):
+                    has_review = review_path(path).exists()
+                    if is_mixed_content_type(ct_early) and not has_review:
                         clip_rows.append(build_clip_row(
                             path=path, source_root=source_dir, game=game, info=None, times=None,
                             sha="", clip_key="", status="skipped", status_detail=MIXED_SKIP_DETAIL,
@@ -639,6 +649,21 @@ def main(argv: list[str] | None = None) -> int:
                         continue
                     clip_key = "c" + sha[:12]
                     existing = index.get(sha)
+                    try:
+                        if has_review:
+                            reviewed_ranges[path] = load_review(path, sha, info.duration_s)
+                        if existing and existing.get("scene_ranges_s") != reviewed_ranges.get(path):
+                            raise ValueError(f"confirmed ranges changed; rebuild clip {clip_key} before deriving frames")
+                    except (OSError, ValueError, OverflowError) as exc:
+                        detail = sanitize_text(str(exc), data_root, source_dir)[:300]
+                        clips_failed += 1
+                        clip_rows.append(build_clip_row(
+                            path=path, source_root=source_dir, game=game, info=info, times=times,
+                            sha=sha, clip_key=clip_key, status="failed", status_detail=detail,
+                            result=None, wall_s=None,
+                        ))
+                        print(f"    failed: {detail}")
+                        continue
                     if existing and str(existing.get("clip_key")) == clip_key:
                         clips_skipped_existing += 1
                         clip_rows.append(build_clip_row(
@@ -700,6 +725,7 @@ def main(argv: list[str] | None = None) -> int:
                             stage, frames_root, fs_root,
                             use_gpu=bool(gpu_status and gpu_status.available and not gpu_stopped),
                             decode=decode,
+                            keep_ranges_s=reviewed_ranges.get(path),
                         )
                     except (ExtractError, OSError, RuntimeError) as exc:
                         detail = sanitize_text(
@@ -729,6 +755,7 @@ def main(argv: list[str] | None = None) -> int:
                             other_name=other_name,
                             content_type=ct,
                             content_type_origin=cto,
+                            scene_ranges_s=reviewed_ranges.get(path),
                         )
                         index[sha] = {
                             "clip_key": clip_key,
@@ -737,6 +764,8 @@ def main(argv: list[str] | None = None) -> int:
                             "source": source,
                             "rel_dir": rel_dir,
                         }
+                        if path in reviewed_ranges:
+                            index[sha]["scene_ranges_s"] = reviewed_ranges[path]
                         save_index(fs_root, index)
                     except (OSError, MakeSourcesError) as exc:
                         shutil.rmtree(dest, ignore_errors=True)
