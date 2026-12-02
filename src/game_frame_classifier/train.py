@@ -39,6 +39,7 @@ from game_frame_classifier.split_manifest import (
     labels_for_set,
     load_split,
     split_hashes,
+    verify_training_cohorts,
 )
 from game_frame_classifier.sourcing.labels import OTHER
 
@@ -622,6 +623,11 @@ def train_run(
     validate_config(config)
     split_dir = Path(split_dir).resolve()
     data_root = Path(data_root).resolve()
+    label_set = str(config["label_set"])
+    try:
+        verify_training_cohorts(split_dir, label_set=label_set, limited=limit is not None)
+    except (ValueError, OSError, KeyError) as exc:
+        raise TrainError(str(exc)) from exc
     run_dir = Path(run_dir)
     try:
         run_dir.mkdir(parents=True, exist_ok=False)
@@ -629,7 +635,6 @@ def train_run(
         raise TrainError(f"run folder already exists: {run_dir}") from exc
 
     seed = int(config["seed"])
-    label_set = str(config["label_set"])
     labels = labels_for_set(label_set)
     seed_everything(seed)
     device = resolve_device(str(config["device"]))

@@ -7,6 +7,7 @@ root. Depends on NumPy and Pillow only. Spec: `docs/roadmap/tools/dataset-loader
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -148,6 +149,32 @@ def split_hashes(split_dir: Path) -> dict[str, str]:
     if not isinstance(hashes, dict):
         raise ValueError(f"{summary_path}: missing split_hashes object")
     return {str(k): str(v) for k, v in hashes.items()}
+
+
+def verify_training_cohorts(split_dir: Path, *, label_set: str, limited: bool = False) -> None:
+    summary_path = Path(split_dir) / "summary.json"
+    if not summary_path.is_file():
+        if not (Path(split_dir) / "cohort_counts.json").is_file():
+            return
+        raise ValueError(f"{summary_path}: split is incomplete")
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    if "source_cohorts" not in (summary.get("config") or {}):
+        return
+    if label_set != "seven" or limited:
+        raise ValueError("source-cohort training requires the full seven-class split")
+    result = summary.get("source_cohorts_result") or {}
+    expected = {(game, split, cohort) for game in CLASSES for split in ("val", "test")
+                for cohort in ("seen", "unseen")}
+    passed = {
+        (row["game"], row["split"], row["cohort"]) for row in result.get("counts", [])
+        if row.get("meets_minimum") is True and row["source_groups"] >= 2 and row["frames"] >= 50
+    }
+    if result.get("passed") is not True or passed != expected:
+        raise ValueError("split has no complete passing source-cohort preflight")
+    for split in ("train", "val"):
+        actual = hashlib.sha256((Path(split_dir) / f"{split}.csv").read_bytes()).hexdigest()
+        if actual != summary["split_hashes"].get(split):
+            raise ValueError(f"{split} manifest changed after source-cohort preflight")
 
 
 def image_path(row: SlotRow, data_root: Path, tier_mode: str = "assigned") -> Path:

@@ -82,9 +82,36 @@ Default `config/split.json` is **no public**: `include_source_kinds` = `personal
 | `max_slots_per_source` | Most kept slots one source may contribute to one game, all splits together; `0` = no limit (section 3a). Optional, default `0` |
 | `source_slots` | `{ "<source>": N }`: a per-source limit that replaces `max_slots_per_source` for that source in every game (`0` = no limit). Optional, default `{}` |
 | `source_groups` | `{ "<group>": ["<source>", ...] }`: sources that are the same person count as one group for the train cap and for held-out sources. A source not listed is its own group. Optional, default `{}` |
+| `source_cohorts` | Opt-in evaluation policy (below). Absent for legacy presets. When present it replaces `holdout_sources` / `holdout_other`, requires `max_slots_per_source=0` and empty `source_slots`, and needs a fresh `split_id` (no `--reset`) |
 | `test_design` | One line stating the agreed held-out design (gate G1). Empty until agreed; `--freeze` refuses while empty |
 
 **Toggles vs holdout:** `exclude_*` / `include_*` omit a source from the whole split (data stays on disk). `holdout_sources` still puts a source in `test_source` for evaluation. Use a **new `split_id`** when you change the filter set so ledgers do not fight.
+
+### Opt-in source cohorts (`source_cohorts`)
+
+Explicit group and session inputs for reproducible seen-source and unseen-source evaluation. A session entry is an anchor clip key; the splitter resolves it to the whole session. Multiple anchors may name one session when their destinations agree. Group names are the canonical names from `resolve_source_groups` (an unaliased source is its own group).
+
+```json
+"source_cohorts": {
+  "verified_groups": ["player_a", "verified_b", "verified_va", "verified_vb", "verified_ta", "verified_tb"],
+  "validation_groups": ["verified_va", "verified_vb"],
+  "test_groups": ["verified_ta", "verified_tb"],
+  "session_splits": {
+    "c000000000000": "train",
+    "c000000000001": "val",
+    "c000000000002": "test_session"
+  }
+}
+```
+
+| List | Meaning |
+|---|---|
+| `verified_groups` | Evidence allowlist. Seen cohorts require a verified group that also contributed a retained training frame. Groups not on this list are train-only |
+| `validation_groups` | Subset of `verified_groups`; sessions of those groups go to `val` (unseen validation). May overlap `test_groups` |
+| `test_groups` | Subset of `verified_groups`; sessions of those groups go to `test_source` (unseen final test). May overlap `validation_groups` |
+| `session_splits` | Anchor clip key → `train`, `val`, `test_session`, or `test_source` (shared unseen only) |
+
+Four cohorts appear in `cohort_counts.csv` for every class and phase (`val` / `test`): `seen`, `unseen`, and diagnostic `unverified`. Unverified rows stay eligible for overall metrics and do not have a floor. When a group is listed in both validation and test, its sessions are partitioned across `val` and `test_source` (or pinned). Anonymous compilations and other non-verified sources are train-only; public datasets with unknown player identity do not count toward the player-source floor. Each required `seen` / `unseen` cell needs at least 2 independent source groups and 50 frames; a shortfall refuses the build and writes no split. `--plan` with this policy appends `; anchor=<smallest clip_key>` to each session line.
 
 ## Behaviour
 
@@ -161,7 +188,8 @@ No downsampling. All kept slots are used (subject to the source cap); the traine
 | `other_names.csv` | `other_name, split, slots, sessions, sources, share` (share of the split's Other slots) |
 | `unused.csv` | Kept slots not used, with reason (`source_limit`, `source_cap`, `bridges_splits`) |
 | `reassigned.csv` | Clips moved to a more held-out split, with the run time and reason |
-| `summary.json` | Resolved config, resolved `source_groups`, input file hashes, `split_hashes` (`{split name: SHA-256 of its CSV}`, read by `split_manifest.split_hashes`), counts, warnings, `frozen` |
+| `summary.json` | Resolved config, resolved `source_groups`, input file hashes, `split_hashes` (`{split name: SHA-256 of its CSV}`, read by `split_manifest.split_hashes`), counts, warnings, `frozen`; when `source_cohorts` is set, also `source_cohorts_result` |
+| `cohort_counts.csv` | Opt-in only: `game, split, cohort, source_groups, sessions, frames, meets_minimum` for every class × (`val`/`test`) × (`seen`/`unseen`/`unverified`) |
 | `freeze.json` | Written by `--freeze`: time, git commit, `test_design` text |
 
 **Split file columns**
@@ -225,6 +253,7 @@ Decided 2026-11-18: the proposal's 1/15 share cap on `train`, with the median fa
 | **Unit: ledger** | Rerun with added clips leaves every earlier clip's split unchanged; in a draft a bridging clip moves the less held-out side up and writes `reassigned.csv`; after freeze the bridging clip is unused with `bridges_splits` and nothing moves; config contradicting the ledger exits `1`; `--reset` refused after freeze |
 | **Unit: holdout and cap** | Held-out source and held-out Other name appear only in `test_source`; label 6 is assigned to Other; `other_names.csv` counts it; cap thins train only and deterministically; `1.0` drops nothing; a cap below `1 / k` uses the median fallback from three groups up |
 | **Unit: source groups** | Duplicate membership and bad group names exit 2; two-source group capped as one (share and median); `train_slots_per_source` per group; raising the cap is nested; holdout by group name; half-listed group exits 1; `sources.csv` has `group`, `counts.csv` has `groups` |
+| **Unit: source cohorts** | Opt-in success with seven classes, alias group, anonymous compilation and public source; 28 required rows at 2 groups / 50 frames; below-floor fixture exits 1 with no split folder; overlapping unseen lists and session anchors on holdouts exit 2; fresh-ID reruns refused |
 | **Unit: tier** | Rule matches the formula; each clip is half and half to within one slot; unchanged by adding clips |
 | **System** | Temp manifests → CLI → reload every split file: disjoint clip sets, disjoint sessions, every `path` equals the path of its tier, counts in `counts.csv` match the files; `--freeze` refused with empty `test_design`, accepted when set; CLI with a group is stable on rerun |
 

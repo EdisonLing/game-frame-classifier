@@ -18,7 +18,38 @@ from game_frame_classifier.dataset_splitter import (
     run_split,
     tier_for_slot,
 )
+from game_frame_classifier.sourcing.labels import CLASSES
 from tests.helpers.splitter_fixtures import write_split_config, write_split_inputs
+
+
+def _write_cohort_fixture(tmp_path, *, slots_per_clip=25):
+    data = tmp_path / "data"
+    clips, pinned = [], []
+    for index, game in enumerate(CLASSES):
+        seen = ("verified_a" if index % 2 == 0 else "verified_a_alias", "verified_b")
+        for source in seen:
+            for destination in ("train", "val", "test_session"):
+                clip = {"game": game, "source": source}
+                clips.append(clip)
+                pinned.append((clip, destination))
+        for source in ("verified_va", "verified_vb", "verified_ta", "verified_tb"):
+            clips.append({"game": game, "source": source})
+    clips.extend([
+        {"source": "yt_ms_fixture", "source_kind": "web"},
+        {"source": "public_marvelrivals_yolo", "source_kind": "public", "game": "Marvel_Rivals"},
+    ])
+    write_split_inputs(data, clips, slots_per_clip=slots_per_clip)
+    config = write_split_config(
+        tmp_path / "split.json", split_id="cohort_fixture",
+        source_groups={"player_a": ["verified_a", "verified_a_alias"]},
+        source_cohorts={
+            "verified_groups": ["player_a", "verified_b", "verified_va", "verified_vb", "verified_ta", "verified_tb"],
+            "validation_groups": ["verified_va", "verified_vb"],
+            "test_groups": ["verified_ta", "verified_tb"],
+            "session_splits": {clip["clip_key"]: split for clip, split in pinned},
+        },
+    )
+    return data, config
 
 
 def test_sessions_handle_overlap_gap_untimed_and_boundaries() -> None:
@@ -625,6 +656,131 @@ def test_split_refuses_unknown_public_source(tmp_path) -> None:
     write_split_inputs(data, clips)
     config = write_split_config(tmp_path / "bad.json", split_id="bad_public", max_source_share=1.0)
     with pytest.raises(SplitterError, match="missing from config/public_sources"):
+        run_split(data, config)
+
+
+def test_source_cohorts_success_and_fresh_id(tmp_path) -> None:
+    data, config = _write_cohort_fixture(tmp_path)
+    summary = run_split(data, config)
+    out = data / "manifests" / "splits" / "cohort_fixture"
+    counts = json.loads((out / "cohort_counts.json").read_text(encoding="utf-8"))
+    assert len(counts) == 42
+    required = [row for row in counts if row["cohort"] in {"seen", "unseen"}]
+    assert len(required) == 28
+    for row in required:
+        assert row["frames"] == 50
+        assert row["source_groups"] == 2
+        assert row["sessions"] == 2
+        assert row["meets_minimum"] is True
+    for row in counts:
+        if row["cohort"] == "unverified":
+            assert row["meets_minimum"] is None
+    train_sources = {row["source"] for row in csv.DictReader((out / "train.csv").open(encoding="utf-8"))}
+    assert "yt_ms_fixture" in train_sources
+    for name in ("val", "test_session", "test_source"):
+        assert "yt_ms_fixture" not in {
+            row["source"] for row in csv.DictReader((out / f"{name}.csv").open(encoding="utf-8"))
+        }
+    licenses = json.loads((out / "licenses.json").read_text(encoding="utf-8"))
+    assert any(entry["source_id"] == "public_marvelrivals_yolo" for entry in licenses["sources"])
+    public_eval = []
+    for name in ("val", "test_session", "test_source"):
+        public_eval.extend(
+            row for row in csv.DictReader((out / f"{name}.csv").open(encoding="utf-8"))
+            if row["source"] == "public_marvelrivals_yolo"
+        )
+    if public_eval:
+        assert any(
+            row["cohort"] == "unverified" and row["game"] == "Marvel_Rivals" and row["frames"] > 0
+            for row in counts
+        )
+    assert summary["source_groups"]["player_a"] == ["verified_a", "verified_a_alias"]
+    by_split_clips: dict[str, set[str]] = {}
+    by_split_sessions: dict[str, set[str]] = {}
+    for name in ("train", "val", "test_session", "test_source"):
+        rows = list(csv.DictReader((out / f"{name}.csv").open(encoding="utf-8")))
+        by_split_clips[name] = {row["clip_key"] for row in rows}
+        by_split_sessions[name] = {row["session"] for row in rows}
+    names = list(by_split_clips)
+    for index, left in enumerate(names):
+        for right in names[index + 1:]:
+            assert by_split_clips[left].isdisjoint(by_split_clips[right])
+            assert by_split_sessions[left].isdisjoint(by_split_sessions[right])
+    with pytest.raises(SplitterError, match="fresh split ID"):
+        run_split(data, config)
+
+
+def test_source_cohorts_below_minimum(tmp_path) -> None:
+    data, config = _write_cohort_fixture(tmp_path, slots_per_clip=24)
+    with pytest.raises(SplitterError, match=r"Valorant/val/seen: 2 groups, 48 frames"):
+        run_split(data, config)
+    assert not (data / "manifests" / "splits" / "cohort_fixture").exists()
+
+
+def test_source_cohorts_rejects_unverified_holdout_lists(tmp_path) -> None:
+    data, config = _write_cohort_fixture(tmp_path)
+    payload = json.loads(config.read_text(encoding="utf-8"))
+    payload["source_cohorts"]["validation_groups"] = ["verified_va", "not_verified"]
+    config.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(SplitterError, match="must be from verified_groups"):
+        run_split(data, config)
+
+
+def test_source_cohorts_shared_unseen_partitions_sessions(tmp_path) -> None:
+    data = tmp_path / "data"
+    clips, pinned = [], []
+    for index, game in enumerate(CLASSES):
+        seen = ("verified_a" if index % 2 == 0 else "verified_a_alias", "verified_b")
+        for source in seen:
+            for destination in ("train", "val", "test_session"):
+                clip = {"game": game, "source": source}
+                clips.append(clip)
+                pinned.append((clip, destination))
+        # Two sessions per shared unseen group so val and test_source can both be fed.
+        for source in ("verified_va", "verified_vb"):
+            clips.append({"game": game, "source": source, "recorded_start_utc": "2026-01-01T00:00:00Z"})
+            clips.append({"game": game, "source": source, "recorded_start_utc": "2026-06-01T00:00:00Z"})
+    clips.extend([
+        {"source": "yt_ms_fixture", "source_kind": "web"},
+        {"source": "public_marvelrivals_yolo", "source_kind": "public", "game": "Marvel_Rivals"},
+    ])
+    write_split_inputs(data, clips, slots_per_clip=25)
+    config = write_split_config(
+        tmp_path / "shared.json", split_id="cohort_shared",
+        source_groups={"player_a": ["verified_a", "verified_a_alias"]},
+        source_cohorts={
+            "verified_groups": ["player_a", "verified_b", "verified_va", "verified_vb"],
+            "validation_groups": ["verified_va", "verified_vb"],
+            "test_groups": ["verified_va", "verified_vb"],
+            "session_splits": {clip["clip_key"]: split for clip, split in pinned},
+        },
+    )
+    summary = run_split(data, config)
+    assert summary["source_cohorts_result"]["passed"] is True
+    out = data / "manifests" / "splits" / "cohort_shared"
+    val_unseen = {
+        row["source"] for row in csv.DictReader((out / "val.csv").open(encoding="utf-8"))
+        if row["source"] in {"verified_va", "verified_vb"}
+    }
+    test_unseen = {
+        row["source"] for row in csv.DictReader((out / "test_source.csv").open(encoding="utf-8"))
+        if row["source"] in {"verified_va", "verified_vb"}
+    }
+    assert val_unseen == {"verified_va", "verified_vb"}
+    assert test_unseen == {"verified_va", "verified_vb"}
+
+
+def test_source_cohorts_rejects_session_anchor_on_unseen(tmp_path) -> None:
+    data, config = _write_cohort_fixture(tmp_path)
+    payload = json.loads(config.read_text(encoding="utf-8"))
+    unseen_clip = next(
+        row["clip_key"]
+        for row in csv.DictReader((data / "manifests" / "clips_index.csv").open(encoding="utf-8"))
+        if row["source"] == "verified_va"
+    )
+    payload["source_cohorts"]["session_splits"][unseen_clip] = "val"
+    config.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(SplitterError, match="session anchors cannot override"):
         run_split(data, config)
 
 

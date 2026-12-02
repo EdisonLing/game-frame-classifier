@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,7 @@ from game_frame_classifier.split_manifest import (
     load_image_u8,
     load_split,
     split_hashes,
+    verify_training_cohorts,
 )
 from game_frame_classifier.sourcing.labels import CLASSES, GAMES
 from tests.helpers.loader_fixtures import (
@@ -147,6 +150,44 @@ def test_split_hashes_from_summary(tmp_path):
     split_dir = tmp_path / "v1"
     write_summary(split_dir, {"train": "ab" * 32, "val": "cd" * 32})
     assert split_hashes(split_dir) == {"train": "ab" * 32, "val": "cd" * 32}
+
+
+def test_verify_training_cohorts_gate(tmp_path):
+    split_dir = tmp_path / "cohort_split"
+    split_dir.mkdir()
+    train_csv = split_dir / "train.csv"
+    val_csv = split_dir / "val.csv"
+    train_csv.write_text("slot_id\na\n", encoding="utf-8")
+    val_csv.write_text("slot_id\nb\n", encoding="utf-8")
+    train_hash = hashlib.sha256(train_csv.read_bytes()).hexdigest()
+    val_hash = hashlib.sha256(val_csv.read_bytes()).hexdigest()
+    counts = [
+        {
+            "game": game, "split": phase, "cohort": cohort,
+            "source_groups": 2, "sessions": 2, "frames": 50, "meets_minimum": True,
+        }
+        for game in CLASSES
+        for phase in ("val", "test")
+        for cohort in ("seen", "unseen")
+    ]
+    summary = {
+        "config": {"source_cohorts": {"verified_groups": ["a"]}},
+        "split_hashes": {"train": train_hash, "val": val_hash},
+        "source_cohorts_result": {"passed": True, "counts": counts},
+    }
+    (split_dir / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    verify_training_cohorts(split_dir, label_set="seven")
+    val_csv.write_text("slot_id\nb\nc\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="manifest changed"):
+        verify_training_cohorts(split_dir, label_set="seven")
+    with pytest.raises(ValueError, match="full seven-class split"):
+        verify_training_cohorts(split_dir, label_set="seven", limited=True)
+    summary["source_cohorts_result"]["counts"][0]["frames"] = 49
+    summary["source_cohorts_result"]["counts"][0]["meets_minimum"] = False
+    summary["split_hashes"]["val"] = hashlib.sha256(val_csv.read_bytes()).hexdigest()
+    (split_dir / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    with pytest.raises(ValueError, match="no complete passing source-cohort preflight"):
+        verify_training_cohorts(split_dir, label_set="seven")
 
 
 def test_load_image_u8_shape_and_dtype(tmp_path):

@@ -27,6 +27,7 @@ from game_frame_classifier.split_manifest import (
     load_image_u8,
     load_split,
     split_hashes,
+    verify_training_cohorts,
 )
 from game_frame_classifier.sourcing.labels import CLASSES, GAMES, OTHER
 from game_frame_classifier.sourcing.manifests import write_json
@@ -281,12 +282,16 @@ def train_baseline(
 
     split_dir = Path(split_dir).resolve()
     data_root = Path(data_root)
+    label_set = str(config.get("label_set", "seven"))
+    try:
+        verify_training_cohorts(split_dir, label_set=label_set)
+    except (ValueError, OSError, KeyError) as exc:
+        raise BaselineError(str(exc), 2) from exc
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
 
     seed = int(config["seed"])
     bins = int(config["bins"])
-    label_set = str(config.get("label_set", "seven"))
     labels = labels_for_set(label_set)
     _seed_everything(seed)
 

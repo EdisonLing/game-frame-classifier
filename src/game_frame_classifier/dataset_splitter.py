@@ -51,6 +51,10 @@ SOURCE_COLUMNS = ("game", "source", "group", "source_kind", "split", "slots", "s
 OTHER_NAME_COLUMNS = ("other_name", "split", "slots", "sessions", "sources", "share")
 UNUSED_COLUMNS = ("slot_id", "clip_key", "game", "source", "session", "split", "reason")
 REASSIGNED_COLUMNS = ("clip_key", "from_split", "to_split", "run_utc", "reason")
+COHORT_COLUMNS = ("game", "split", "cohort", "source_groups", "sessions", "frames", "meets_minimum")
+COHORT_MIN_GROUPS = 2
+COHORT_MIN_FRAMES = 50
+COHORT_LIST_FIELDS = ("verified_groups", "validation_groups", "test_groups")
 
 
 class SplitterError(RuntimeError):
@@ -136,7 +140,43 @@ def load_config(path: Path) -> dict[str, Any]:
     ):
         raise SplitterError("max_slots_per_source, train_slots_per_source and source_slots values must be whole numbers >= 0", 2)
     _validate_source_groups_shape(config["source_groups"])
+    _load_cohort_policy(config)
     return config
+
+
+def _load_cohort_policy(config: dict[str, Any]) -> dict[str, Any] | None:
+    if "source_cohorts" not in config:
+        return None
+    policy = config["source_cohorts"]
+    if not isinstance(policy, dict) or set(policy) != {*COHORT_LIST_FIELDS, "session_splits"}:
+        raise SplitterError("source_cohorts requires verified_groups, validation_groups, test_groups and session_splits", 2)
+    for key in COHORT_LIST_FIELDS:
+        values = policy[key]
+        if (not isinstance(values, list)
+            or any(not isinstance(value, str) or not value for value in values)
+            or len(values) != len(set(values))):
+            raise SplitterError(f"source_cohorts.{key} must be unique non-empty group names", 2)
+    verified = set(policy["verified_groups"])
+    validation = set(policy["validation_groups"])
+    test = set(policy["test_groups"])
+    # Val and test may share unseen groups; both lists must still be subsets of verified_groups.
+    if (validation | test) - verified:
+        raise SplitterError("source_cohorts validation and test groups must be from verified_groups", 2)
+    session_splits = policy["session_splits"]
+    allowed_pins = set(ASSIGNABLE_SPLITS) | {"test_source"}
+    if not isinstance(session_splits, dict) or any(
+        not isinstance(key, str) or not key or value not in allowed_pins
+        for key, value in session_splits.items()
+    ):
+        raise SplitterError(
+            "source_cohorts.session_splits maps clip keys to train, val, test_session or test_source",
+            2,
+        )
+    if config["holdout_sources"] or config["holdout_other"]:
+        raise SplitterError("source_cohorts replaces holdout_sources and holdout_other for this split", 2)
+    if config["max_slots_per_source"] or config["source_slots"]:
+        raise SplitterError("source_cohorts requires max_slots_per_source=0 and empty source_slots", 2)
+    return policy
 
 
 def _validate_source_groups_shape(source_groups: Any) -> None:
@@ -511,11 +551,169 @@ def _apply_source_cap(
     return [slot for slot in slots if id(slot) not in removed], dropped
 
 
-def _print_plan(sessions: list[dict[str, Any]], slot_by_clip: dict[str, list[dict[str, Any]]]) -> None:
+def _partition_shared_unseen_sessions(
+    items: list[dict[str, Any]],
+) -> dict[str, str]:
+    """Split sessions of one shared unseen group across val and test_source."""
+    ordered = sorted(items, key=lambda item: (item["anchor"], item["session"]))
+    if len(ordered) == 1:
+        return {ordered[0]["session"]: "val"}
+    destinations: dict[str, str] = {}
+    val_frames = 0
+    for index, item in enumerate(ordered):
+        remaining = len(ordered) - index
+        # Keep at least one session for test_source when possible.
+        if remaining == 1 or (val_frames >= COHORT_MIN_FRAMES and destinations):
+            destinations[item["session"]] = "test_source"
+        else:
+            destinations[item["session"]] = "val"
+            val_frames += item["frames"]
+    if not any(split == "test_source" for split in destinations.values()):
+        destinations[ordered[-1]["session"]] = "test_source"
+    return destinations
+
+
+def _cohort_session_splits(
+    policy: dict[str, Any],
+    sessions: list[dict[str, Any]],
+    source_to_group: dict[str, str],
+    slot_by_clip: dict[str, list[dict[str, Any]]],
+) -> dict[str, str]:
+    verified = set(policy["verified_groups"])
+    validation = set(policy["validation_groups"])
+    test = set(policy["test_groups"])
+    available = {source_to_group[item["source"]] for item in sessions}
+    if verified - available:
+        raise SplitterError(f"source_cohorts unknown groups: {sorted(verified - available)}", 2)
+    destinations: dict[str, str] = {}
+    matched: set[str] = set()
+    shared_sessions: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for session in sessions:
+        group = source_to_group[session["source"]]
+        pins = {
+            clip["clip_key"]: policy["session_splits"][clip["clip_key"]]
+            for clip in session["clips"] if clip["clip_key"] in policy["session_splits"]
+        }
+        matched.update(pins)
+        if is_multi_source(session["source"]):
+            if group in verified or pins:
+                raise SplitterError("anonymous compilations cannot be verified groups or session anchors", 2)
+            destinations[session["session"]] = "train"
+            continue
+        if group not in verified:
+            if pins:
+                raise SplitterError("session anchors require a verified group", 2)
+            destinations[session["session"]] = "train"
+            continue
+        in_val = group in validation
+        in_test = group in test
+        if in_val or in_test:
+            frames = sum(len(slot_by_clip[clip["clip_key"]]) for clip in session["clips"])
+            anchor = min(clip["clip_key"] for clip in session["clips"])
+            if in_val and in_test:
+                if pins:
+                    if set(pins.values()) - {"val", "test_source"} or len(set(pins.values())) != 1:
+                        raise SplitterError(
+                            "shared unseen anchors must map a session to val or test_source",
+                            2,
+                        )
+                    destinations[session["session"]] = next(iter(pins.values()))
+                else:
+                    shared_sessions[(session["game"], group)].append({
+                        "session": session["session"], "frames": frames, "anchor": anchor,
+                    })
+            elif pins:
+                raise SplitterError("session anchors cannot override an unseen source holdout", 2)
+            else:
+                destinations[session["session"]] = "val" if in_val else "test_source"
+        elif pins:
+            if len(set(pins.values())) != 1 or set(pins.values()) - set(ASSIGNABLE_SPLITS):
+                raise SplitterError("seen-source anchors require a verified group and one destination per session", 2)
+            destinations[session["session"]] = next(iter(pins.values()))
+    for (_game, _group), items in shared_sessions.items():
+        for session_id, split in _partition_shared_unseen_sessions(items).items():
+            if session_id in destinations and destinations[session_id] != split:
+                raise SplitterError(f"shared unseen session {session_id} has conflicting destinations", 1)
+            destinations[session_id] = split
+    if set(policy["session_splits"]) - matched:
+        raise SplitterError("source_cohorts contains a session anchor absent from the selected clips", 2)
+    return destinations
+
+
+def _validated_cohorts(
+    rows: list[dict[str, Any]], policy: dict[str, Any], source_to_group: dict[str, str],
+) -> list[dict[str, Any]]:
+    verified = set(policy["verified_groups"])
+    validation = set(policy["validation_groups"])
+    test = set(policy["test_groups"])
+    trained = {source_to_group[row["source"]] for row in rows if row["split"] == "train"}
+    if trained & (validation | test):
+        raise SplitterError("source_cohorts found a held-out source in train", 1)
+    clips: dict[str, str] = {}
+    sessions: dict[str, str] = {}
+    slots: set[str] = set()
+    buckets: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        split = row["split"]
+        if (row["slot_id"] in slots or clips.setdefault(row["clip_key"], split) != split
+            or sessions.setdefault(row["session"], split) != split):
+            raise SplitterError("source_cohorts found duplicate slots or clip/session leakage", 1)
+        slots.add(row["slot_id"])
+        group = source_to_group[row["source"]]
+        if group in validation and group in test:
+            if split not in {"val", "test_source"}:
+                raise SplitterError("source_cohorts found an unseen source outside its designated split", 1)
+        elif group in validation and split != "val":
+            raise SplitterError("source_cohorts found an unseen source outside its designated split", 1)
+        elif group in test and split != "test_source":
+            raise SplitterError("source_cohorts found an unseen source outside its designated split", 1)
+        if group not in verified and split != "train":
+            raise SplitterError("source_cohorts found a non-verified source outside train", 1)
+        if is_multi_source(row["source"]) and split != "train":
+            raise SplitterError("source_cohorts found an anonymous compilation outside train", 1)
+        if split == "train":
+            continue
+        phase = "val" if split == "val" else "test"
+        if group in validation or group in test:
+            cohort = "unseen"
+        elif group in verified and group in trained:
+            cohort = "seen"
+        else:
+            cohort = "unverified"
+        buckets[(row["game"], phase, cohort)].append(row)
+    result: list[dict[str, Any]] = []
+    failures: list[str] = []
+    for game in CLASSES:
+        for phase in ("val", "test"):
+            for cohort in ("seen", "unseen", "unverified"):
+                items = buckets[(game, phase, cohort)]
+                groups = len({source_to_group[item["source"]] for item in items})
+                enough = groups >= COHORT_MIN_GROUPS and len(items) >= COHORT_MIN_FRAMES
+                result.append({
+                    "game": game, "split": phase, "cohort": cohort, "source_groups": groups,
+                    "sessions": len({item["session"] for item in items}), "frames": len(items),
+                    "meets_minimum": enough if cohort != "unverified" else None,
+                })
+                if cohort != "unverified" and not enough:
+                    failures.append(f"{game}/{phase}/{cohort}: {groups} groups, {len(items)} frames")
+    if failures:
+        raise SplitterError("source_cohorts below minimum (2 groups, 50 frames):\n" + "\n".join(failures), 1)
+    return result
+
+
+def _print_plan(
+    sessions: list[dict[str, Any]],
+    slot_by_clip: dict[str, list[dict[str, Any]]],
+    *,
+    anchors: bool = False,
+) -> None:
     per_source: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0, 0])
     for session in sessions:
         size = sum(len(slot_by_clip[clip["clip_key"]]) for clip in session["clips"])
-        print(f"{session['session']}: {len(session['clips'])} clip(s), {size} kept slot(s)")
+        line = f"{session['session']}: {len(session['clips'])} clip(s), {size} kept slot(s)"
+        if anchors:
+            line += f"; anchor={min(clip['clip_key'] for clip in session['clips'])}"
+        print(line)
         totals = per_source[(session["game"], session["source"])]
         totals[0] += 1
         totals[1] += len(session["clips"])
@@ -530,6 +728,7 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
     from .channel_policy import disabled_clip_hashes
 
     config = load_config(config_path)
+    policy = config.get("source_cohorts")
     manifests = data_root / "manifests"
     slots_path, clips_path = manifests / "slots_clean.csv", manifests / "clips_index.csv"
     raw_slots, raw_clips = _load_csv(slots_path), _load_csv(clips_path)
@@ -558,6 +757,17 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
                         for slot in slots if slot["clip_key"] in disabled_keys)
         slots = [slot for slot in slots if slot["clip_key"] not in disabled_keys]
         clips = {key: clip for key, clip in clips.items() if key not in disabled_keys}
+    if policy is not None:
+        public_ids = {slot["source"] for slot in slots
+                      if slot["source_kind"] == "public" or slot["source"].startswith("public_")}
+        if public_ids:
+            try:
+                catalogue = load_sources(resolve_sources_path(config_path))
+            except PublicSourcesError as exc:
+                raise SplitterError(str(exc), exc.exit_code) from exc
+            unapproved = sorted(source for source in public_ids if not catalogue.get(source, {}).get("approved"))
+            if unapproved:
+                raise SplitterError(f"source_cohorts found unapproved public sources: {unapproved}", 2)
     slots, limited = apply_source_limits(slots, config)
     source_to_group = resolve_source_groups(
         config["source_groups"],
@@ -576,8 +786,14 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
     if reset and frozen:
         raise SplitterError("--reset is refused for a frozen split", 1)
     if plan:
-        _print_plan(sessions, slot_by_clip)
+        _print_plan(sessions, slot_by_clip, anchors=policy is not None)
         return {"sessions": sessions}
+    if policy is not None and (output.exists() or reset):
+        raise SplitterError("source_cohorts requires a fresh split ID and does not accept --reset", 1)
+    cohort_destinations = (
+        _cohort_session_splits(policy, sessions, source_to_group, slot_by_clip)
+        if policy is not None else {}
+    )
     if reset and ledger_path.exists():
         ledger_path.unlink()
     ledger = _load_ledger(ledger_path)
@@ -618,6 +834,8 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
         if is_multi:
             # Multi-source: train only (may overlap held-out people; not for person-indep eval).
             chosen = "train"
+        elif session["session"] in cohort_destinations:
+            chosen = cohort_destinations[session["session"]]
         elif is_holdout:
             chosen = "test_source"
         elif known:
@@ -670,6 +888,7 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
         int(config["train_slots_per_source"]), source_to_group,
     )
     unused.extend(capped_unused)
+    cohort_counts = _validated_cohorts(assigned_slots, policy, source_to_group) if policy is not None else None
     output.mkdir(parents=True, exist_ok=True)
     for split in SPLITS:
         rows = [
@@ -738,7 +957,9 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
         commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
         write_json({"time": now, "git_commit": commit, "test_design": config["test_design"]}, freeze_path)
         summary["frozen"] = True
-    write_json(summary, output / "summary.json")
+    if cohort_counts is not None:
+        write_table(cohort_counts, COHORT_COLUMNS, output / "cohort_counts.csv", output / "cohort_counts.json")
+        summary["source_cohorts_result"] = {"passed": True, "counts": cohort_counts}
     # Licences after split_hashes so the new files never enter the hash set.
     try:
         sources = load_sources(resolve_sources_path(config_path))
@@ -755,6 +976,7 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
         write_split_licenses(output, assigned_slots, sources)
     except PublicSourcesError as exc:
         raise SplitterError(str(exc), exc.exit_code) from exc
+    write_json(summary, output / "summary.json")
     for warning in warnings:
         print(f"warning: {warning}", file=sys.stderr)
     return summary
