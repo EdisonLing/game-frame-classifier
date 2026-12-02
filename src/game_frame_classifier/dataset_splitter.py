@@ -24,7 +24,7 @@ from game_frame_classifier.public_sources import (
     resolve_sources_path,
     write_split_licenses,
 )
-from game_frame_classifier.sourcing.labels import CLASSES, OTHER
+from game_frame_classifier.sourcing.labels import BROADCAST_OTHER_NAME, CLASSES, OTHER
 from game_frame_classifier.sourcing.manifests import write_json, write_table
 
 SPLITS = ("train", "val", "test_session", "test_source")
@@ -334,6 +334,9 @@ def _is_heldout(
     return (
         clip["source"] in heldout.get(clip["game"], set())
         or (clip["game"] == OTHER and clip.get("other_name", "") in holdout_other)
+        or (bool(clip.get("scene_other_slots")) and (
+            BROADCAST_OTHER_NAME in holdout_other or clip["source"] in heldout.get(OTHER, set())
+        ))
     )
 
 
@@ -738,7 +741,10 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
         clip = clips.get(slot.get("clip_key", ""))
         if clip is None:
             raise SplitterError(f"slot references absent clip: {slot.get('clip_key')}", 2)
+        scene_other = bool(clip.get("scene_other_slots")) and slot.get("game") == OTHER
         slot.update({key: clip.get(key, "") for key in ("game", "other_name", "source", "public_examples_ok")})
+        if scene_other:
+            slot.update(game=OTHER, other_name=BROADCAST_OTHER_NAME, public_examples_ok="false")
         slot["source_kind"] = clip.get("source_kind") or _source_kind(slot["source"])
         slot["bucket"] = int(slot["bucket"])
     unknown = sorted({clip["game"] for clip in clips.values()} - set(CLASSES))
@@ -842,7 +848,7 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
             chosen = max(known_splits, key=SPLIT_RANK.__getitem__)
         else:
             chosen = _choose_split(filled[session["game"]], filled_sessions[session["game"]], config["targets"])
-        landed: set[str] = set()
+        landed: set[tuple[str, str]] = set()
         for clip in session_clips:
             clip_key = clip["clip_key"]
             old = ledger.get(clip_key)
@@ -871,11 +877,13 @@ def run_split(data_root: Path, config_path: Path, *, plan: bool = False, reset: 
             # separately so no session label spans two splits.
             assigned_session = f"{session['session']}.{split}" if frozen and bridge else session["session"]
             session_of[clip_key] = assigned_session
-            filled[session["game"]][split] += len(slot_by_clip[clip_key])
-            if split not in landed:
-                landed.add(split)
-                filled_sessions[session["game"]][split] += 1
+            games_in_clip = {slot["game"] for slot in slot_by_clip[clip_key]}
+            for game in games_in_clip | {session["game"]}:
+                if (game, split) not in landed:
+                    landed.add((game, split))
+                    filled_sessions[game][split] += 1
             for slot in slot_by_clip[clip_key]:
+                filled[slot["game"]][split] += 1
                 row = dict(slot)
                 row.update({"session": assigned_session, "split": split})
                 row["tier"] = tier_for_slot(clip_key, int(row["bucket"]), row.get("path_low", ""))

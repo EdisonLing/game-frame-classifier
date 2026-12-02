@@ -39,6 +39,7 @@ gfc-licenses = "game_frame_classifier.public_sources:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"game_frame_classifier" = ["scene_review.html"]
 "game_frame_classifier.clip_fetch" = ["preview.html", "batch_preview.html"]
 
 [tool.pytest.ini_options]

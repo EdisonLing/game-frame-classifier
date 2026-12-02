@@ -250,6 +250,8 @@ Related open fork from proposal: **flatten vs global average pooling** — decid
 | **Date** | 2026-11-16; revised 2026-11-18 |
 | **Links** | [tools/clip-tagger.md](roadmap/tools/clip-tagger.md), [tools/cnn-trainer.md](roadmap/tools/cnn-trainer.md), root README “The trained model” |
 
+Manually reviewed mixed broadcasts can include `Other` slots tagged `broadcast_non_game` alongside game slots. The recording keeps one clip ID and one split assignment across both labels. Footage of another supported game stays unlabeled in this workflow. See [scene splitter](roadmap/tools/scene-splitter.md).
+
 ### D25 — Frame Export Kit / contributor packs (frames zip, not masters)
 
 | | |

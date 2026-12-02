@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import shutil
 from pathlib import Path
 
+from game_frame_classifier.dataset_splitter import run_split
+from game_frame_classifier.derive_frames import main as derive_main
+from game_frame_classifier.frame_cleaner import clean_slots_table
 from game_frame_classifier.clip_sorter.apply import plan, run
 from game_frame_classifier.clip_sorter.scan import scan
 from game_frame_classifier.clip_sorter.store import append
@@ -13,12 +17,13 @@ from game_frame_classifier.frame_export import cli as frame_export_cli
 from game_frame_classifier.frame_export import paths as frame_export_paths
 from game_frame_classifier.ingest_pack import main as ingest_main
 from game_frame_classifier.make_sources import MIXED_SKIP_DETAIL, main
-from game_frame_classifier.scene_splitter import main as scenes_main
+from game_frame_classifier.scene_splitter import LABELED_SCHEMA, main as scenes_main, review_path, save_review_payload
 from game_frame_classifier.sourcing.ffbin import find_tools, run_capture
 from game_frame_classifier.sourcing.hashing import sha256_file
 from game_frame_classifier.sourcing.recipe import load_recipe
 from tests.helpers.ffmpeg_fixtures import make_testsrc_video
 from tests.helpers.make_sources_fixtures import RECIPE, ROOT, data_tree, make_raw_clip, requires_ffmpeg
+from tests.helpers.splitter_fixtures import write_split_config
 
 USER = {
     "schema": "gfc.user/1",
@@ -83,6 +88,39 @@ def test_mixed_video_needs_confirmed_ranges_and_preserves_clip_buckets(tmp_path)
     assert scenes_main(["confirm", str(source), "--keep", "0", "10", "--replace"]) == 0
     assert main(args) == 1
     assert len(list(clip.rglob("*.jpg"))) == 2
+
+
+@requires_ffmpeg
+def test_labeled_broadcast_keeps_both_classes_in_one_split(tmp_path):
+    data_root, source_dir = data_tree(tmp_path)
+    source = make_raw_clip(source_dir, "broadcast.mp4", duration_s=18.0)
+    sha = sha256_file(source)
+    key = "c" + sha[:12]
+    payload = dict(schema=LABELED_SCHEMA, clip_sha256=sha, game="Valorant",
+                   keep_ranges_s=[[0, 8]], other_ranges_s=[[9, 14]])
+    save_review_payload(review_path(source), payload, replace=False)
+    args = ["--data-root", str(data_root), "--recipe", str(RECIPE)]
+    assert main([*args, "--cpu"]) == 0
+    assert derive_main(args) == 0
+    manifests = data_root / "manifests"
+    clean_slots_table(manifests / "slots.csv", black_mean_max=0, blur_variance_min=0, phash_max_distance=0)
+    config = write_split_config(tmp_path / "split.json", holdout_other=["broadcast_non_game"])
+    run_split(data_root, config)
+    with (manifests / "splits" / "v1" / "test_source.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert {(row["bucket"], row["game"], row["other_name"]) for row in rows} == {
+        ("0", "Valorant", ""), ("1", "Valorant", ""), ("2", "Other", "broadcast_non_game"),
+    }
+    assert {row["clip_key"] for row in rows} == {key}
+    assert len({row["session"] for row in rows}) == 1
+    assert {row["label"] for row in rows} == {"0", "6"}
+    payload.update(keep_ranges_s=[], other_ranges_s=[[4, 14]])
+    save_review_payload(review_path(source), payload, replace=True)
+    assert main([*args, "--cpu"]) == 1
+    assert main([*args, "--cpu", "--rebuild", key]) == 0
+    assert derive_main(args) == 0
+    with (manifests / "slots.csv").open(encoding="utf-8", newline="") as stream:
+        assert {row["game"] for row in csv.DictReader(stream)} == {"Other"}
 
 
 @requires_ffmpeg

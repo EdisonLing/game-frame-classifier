@@ -1,32 +1,44 @@
 # Scene splitter (`gfc-split-scenes`)
 
 **Stage:** 2 — Data quality  
-**Status:** CLI and confirmed-range extraction implemented
+**Status:** Local browser review and labeled-range extraction implemented
 
 **Back to:** [ROADMAP.md](../ROADMAP.md) · [clip sorter](clip-sorter.md) · [label review](label-review.md) · [Web video links and content types](clip-link-web.md)
 
-## What it would do
+## Review a broadcast
 
-The clip sorter labels a whole video with one game. Broadcasts can also contain desk shots, player cams, sponsor segments, and other games. The scene splitter proposes cut timestamps and lets a reviewer confirm time ranges to keep under the clip's existing game label.
+Open a recording from its ordinary raw game and source folder. The reviewer binds to the loopback address, streams the local video, and opens the browser.
 
-## What stays the game's class
+```text
+gfc-split-scenes review "<video>" --game Overwatch_2
+gfc-split-scenes review "<video>" --game Overwatch_2 --model-run "<run-dir>" --confidence 0.45
+gfc-make-sources --game Overwatch_2 --source "<source>"
+```
 
-Menus, lobbies, loading screens, scoreboards and the game's own replays stay the game's class (D06): they are frames of that game. "Not the game" means content that is not the game at all, such as broadcast desk, camera shots of people, ads and other games' footage.
+- **Game (`G`)** labels the scene with the selected game. Menus, lobbies, loading screens, scoreboards and in-game replays stay with their game (D06).
+- **Not game (`N`)** labels desk shots, player-only camera shots, ads, and footage outside the six supported games as `Other` (D24). Leave another supported game's footage unlabeled. Use **Split at playhead** when a proposed scene contains more than one type.
+- Labels and boundary edits autosave to a draft beside the video. Reload or relaunch to resume. **Finish review** writes the confirmed review beside the video. Unlabeled ranges are excluded. Stop the server with `Ctrl+C` after finishing.
+- Playback requires a format the browser supports. H.264 MP4 and WebM are common options. Review the same file that make-sources will extract, since the confirmation is tied to its SHA-256.
 
-## Review a recording
+## Tune the review queue
+
+`--threshold` adjusts the FFmpeg cut sensitivity. The default is 10 and lower values propose more cuts. Once a review has saved scenes, it resumes with the saved boundaries.
+
+`--model-run` optionally scores the expected game at five-second intervals. The page shows the individual scores with jump links, the minimum and average for each scene, and the total number and duration of flagged scenes. Adjust the score cutoff in the browser and compare how many scored scenes you labeled Not game would be flagged. Top predictions of `Other` are always flagged, and scenes with no sampled frame are counted separately. The slider only filters review hints. The confirmation stores the individual scores and human labels so thresholds can be compared later. Include some unflagged scenes when checking for missed exclusions. Use a fresh, model-free review for footage intended to test the same model.
+
+## Extract reviewed scenes
+
+Make-sources verifies the recording hash and selected game. It keeps a slot when the bucket target and all paired frame timestamps fit inside one confirmed range. Game and Other slots retain the recording's clip ID and original timestamps. The splitter assigns the entire clip and its session together, and names the Other subset `broadcast_non_game` in training manifests. Source filters, cleaning, balancing, and holdout policies still apply.
+
+## Review from the command line
 
 ```text
 gfc-split-scenes suggest "<video>" --output "<review.csv>"
 gfc-split-scenes suggest "<video>" --output "<model-review.csv>" --model-run "<run-dir>" --game Overwatch_2
 gfc-split-scenes confirm "<video>" --keep 00:03:12 00:11:40 --keep 00:15:02 00:22:18
-gfc-make-sources --game Overwatch_2 --source "<source>"
 ```
 
-From a checkout, run `python -m game_frame_classifier.scene_splitter` in place of `gfc-split-scenes`. Stage the local recording under its ordinary raw game and source folder before confirming, since the confirmation file is written beside it.
-
-1. **Suggest.** FFmpeg detects visual cuts. The CSV lists intervals between cuts. Optional saved-model inference samples every five seconds and flags timestamps where the expected game has low probability or the top prediction is Other. Shot cuts can be ordinary camera switches. Surprising classifications can be valid gameplay. Use model-free review for footage intended to test the same model.
-2. **Confirm.** Watch the recording and specify the ranges to keep. Times are seconds or player-style timestamps. The start is inclusive and the end is exclusive. The sidecar includes the source video SHA-256 and the confirmed ranges. Use `--replace` to revise a review.
-3. **Extract.** Make-sources reads the review and verifies the hash. It retains only slots whose original bucket target and all paired tier timestamps fall inside a confirmed range. The clip keeps its original ID and timeline, and later stages keep its excerpts together. A mixed clip without a review remains shelved.
+From a checkout, run `python -m game_frame_classifier.scene_splitter` in place of `gfc-split-scenes`. `confirm --keep` remains available for gameplay-only timestamp lists. Times are seconds or player-style timestamps. Start times are inclusive and end times are exclusive. Use `--replace` to replace an existing review from the command line. A mixed clip with only a draft or a suggestions CSV remains shelved.
 
 Review changes on an already extracted clip require `gfc-make-sources --rebuild <clip-key>`, followed by deriving and cleaning again. If a frozen split refers to that clip's images, keep those images and use a separate data root for the revised ranges. Long recordings can still require decoding or encoding across the recording because range filtering acts on paired samples. Footage budgets use the original recording duration.
 
@@ -37,6 +49,4 @@ Review changes on an already extracted clip require `gfc-make-sources --rebuild 
 
 ## Follow-up
 
-- A timeline review page for long recordings.
 - Measuring cut suggestions and review time on labeled broadcasts.
-- Confirmed Other sections with content names and split grouping across game and Other labels.

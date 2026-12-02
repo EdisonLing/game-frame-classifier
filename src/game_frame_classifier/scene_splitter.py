@@ -9,6 +9,7 @@ import math
 import sys
 from bisect import bisect_left
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -23,6 +24,7 @@ from game_frame_classifier.sourcing.recipe import load_recipe
 from game_frame_classifier.sourcing.sampler import parse_showinfo
 
 SCHEMA = "gfc.scene_review/1"
+LABELED_SCHEMA = "gfc.scene_review/2"
 SAMPLE_SECONDS = 5
 REVIEW_FIELDS = ("start_s", "end_s", "samples", "mean_game_probability", "other_samples", "review_at_s")
 
@@ -62,18 +64,42 @@ def validate_ranges(raw: object, duration_s: float) -> list[list[float]]:
     return ranges
 
 
-def load_review(video: Path, sha: str, duration_s: float) -> list[list[float]]:
+@dataclass(frozen=True)
+class SceneRanges:
+    game: list[list[float]]
+    other: list[list[float]]
+
+    def index_fields(self) -> dict:
+        fields = {"scene_ranges_s": self.game}
+        if self.other:
+            fields["scene_other_ranges_s"] = self.other
+        return fields
+
+
+def load_review(video: Path, sha: str, duration_s: float, game: str) -> SceneRanges:
     path = review_path(video)
     payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict) or payload.get("schema") != SCHEMA or payload.get("clip_sha256") != sha:
+    if not isinstance(payload, dict) or payload.get("clip_sha256") != sha:
         raise ValueError("scene review does not match this recording")
-    return validate_ranges(payload.get("keep_ranges_s"), duration_s)
+    if payload.get("schema") == SCHEMA:
+        return SceneRanges(validate_ranges(payload.get("keep_ranges_s"), duration_s), [])
+    if payload.get("schema") != LABELED_SCHEMA or game not in GAMES or payload.get("game") != game:
+        raise ValueError("scene review does not match the recording's game")
+    keep, other = payload.get("keep_ranges_s"), payload.get("other_ranges_s")
+    keep = [] if keep == [] else validate_ranges(keep, duration_s)
+    other = [] if other == [] else validate_ranges(other, duration_s)
+    validate_ranges(keep + other, duration_s)
+    return SceneRanges(keep, other)
 
 
 def save_review(target: Path, sha: str, ranges: list[list[float]], replace: bool) -> None:
+    save_review_payload(target, {"schema": SCHEMA, "clip_sha256": sha, "keep_ranges_s": ranges}, replace)
+
+
+def save_review_payload(target: Path, payload: dict, replace: bool) -> None:
     with TemporaryDirectory(prefix=".scene-review-", dir=target.parent) as folder:
         staged = Path(folder) / target.name
-        atomic_write_json(staged, {"schema": SCHEMA, "clip_sha256": sha, "keep_ranges_s": ranges})
+        atomic_write_json(staged, payload)
         if replace:
             staged.replace(target)
         elif sys.platform == "win32":
@@ -178,11 +204,16 @@ def main(argv: list[str] | None = None) -> int:
     suggest = commands.add_parser("suggest", help="Write candidate boundaries and optional model scores")
     suggest.add_argument("video", type=Path)
     suggest.add_argument("--output", required=True, type=Path, help="New CSV file for review")
-    suggest.add_argument("--threshold", type=float, default=10, help="FFmpeg hard-cut threshold (0 to 100)")
-    suggest.add_argument("--model-run", type=Path, help="Optional saved CNN run folder for review hints")
+    review = commands.add_parser("review", help="Review and label scenes in a local browser")
+    review.add_argument("video", type=Path)
+    review.add_argument("--game", choices=GAMES, required=True, help="Game shown in the recording")
     suggest.add_argument("--game", choices=GAMES, help="Expected game for the model hints")
-    suggest.add_argument("--confidence", type=float, default=0.55, help="Flag samples below this game probability")
-    suggest.add_argument("--recipe", type=Path, default=Path("config/recipe.json"))
+    for command in (suggest, review):
+        command.add_argument("--threshold", type=float, default=10, help="FFmpeg hard-cut threshold (0 to 100)")
+        command.add_argument("--model-run", type=Path, help="Optional saved CNN run folder for review hints")
+        command.add_argument("--confidence", type=float, default=0.55, help="Flag samples below this game probability")
+        command.add_argument("--recipe", type=Path, default=Path("config/recipe.json"))
+    review.add_argument("--no-browser", action="store_true", help="Print the localhost URL without opening it")
     confirm = commands.add_parser("confirm", help="Save explicitly reviewed gameplay time ranges")
     confirm.add_argument("video", type=Path)
     confirm.add_argument("--keep", required=True, action="append", nargs=2, metavar=("START", "END"))
@@ -202,10 +233,14 @@ def main(argv: list[str] | None = None) -> int:
             ranges = validate_ranges([[parse_time(t) for t in pair] for pair in args.keep], info.duration_s)
             save_review(target, sha256_file(args.video), ranges, args.replace)
         else:
-            if bool(args.model_run) != bool(args.game):
+            if args.command == "suggest" and bool(args.model_run) != bool(args.game):
                 raise ValueError("--model-run and --game must be used together")
             if not 0 <= args.threshold <= 100 or not 0 <= args.confidence <= 1:
                 raise ValueError("threshold must be 0 to 100 and confidence must be 0 to 1")
+            if args.command == "review":
+                from game_frame_classifier.scene_review_server import run_review
+
+                return run_review(args, tools, info)
             target = args.output
             if target.exists():
                 raise ValueError("proposal file already exists; choose a new output file")
@@ -220,6 +255,8 @@ def main(argv: list[str] | None = None) -> int:
                 writer.writerows(proposal_rows(cuts, info.duration_s, samples, args.confidence))
         print(f"wrote {target}")
         return 0
+    except KeyboardInterrupt:
+        return 130
     except (OSError, RuntimeError, ValueError, OverflowError) as exc:
         print(f"gfc-split-scenes: {exc}", file=sys.stderr)
         return 1

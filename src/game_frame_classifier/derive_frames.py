@@ -20,7 +20,7 @@ from typing import Any
 from game_frame_classifier.sourcing.derive import derive_dir, pad_dims
 from game_frame_classifier.sourcing.ffbin import FFmpegNotFoundError, ToolError, find_tools
 from game_frame_classifier.sourcing.hashing import jpeg_size
-from game_frame_classifier.sourcing.labels import GAMES, OTHER, normalize_other_name
+from game_frame_classifier.sourcing.labels import BROADCAST_OTHER_NAME, GAMES, OTHER, normalize_other_name
 from game_frame_classifier.sourcing.manifests import write_table
 from game_frame_classifier.sourcing.recipe import Recipe, RecipeError, load_recipe
 
@@ -58,6 +58,7 @@ CLIPS_INDEX_COLUMNS = (
     "low_encoder",
     "slots",
     "derive_id",
+    "scene_other_slots",
 )
 
 SLOTS_COLUMNS = (
@@ -484,11 +485,13 @@ def build_clip_row(
         "low_encoder": str(clip.get("low_encoder") or ""),
         "slots": len(plan.buckets),
         "derive_id": derive_id,
+        "scene_other_slots": len(set(plan.clip.get("scene_other_buckets", ())).intersection(plan.buckets)) or "",
     }
 
 
 def build_slot_rows(plan: ClipPlan, recipe: Recipe) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
+    other_buckets = set(plan.clip.get("scene_other_buckets", ()))
     frame_parts = (
         ("frames", "_other", plan.ref.other_name, plan.ref.source, plan.ref.clip_key)
         if plan.ref.game == OTHER
@@ -509,8 +512,8 @@ def build_slot_rows(plan: ClipPlan, recipe: Recipe) -> list[dict[str, Any]]:
         rows.append({
             "slot_id": slot_id(plan.ref.clip_key, bucket),
             "clip_key": plan.ref.clip_key,
-            "game": plan.ref.game,
-            "other_name": plan.ref.other_name,
+            "game": OTHER if bucket in other_buckets else plan.ref.game,
+            "other_name": BROADCAST_OTHER_NAME if bucket in other_buckets else plan.ref.other_name,
             "source": plan.ref.source,
             "bucket": bucket,
             "target_time_s": float(bucket) * float(recipe.interval_s),

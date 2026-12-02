@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import shutil
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
@@ -14,7 +14,7 @@ from .ffbin import FFTools, ToolError, run_capture, run_ffmpeg
 from .hashing import jpeg_size, sha256_file
 from .probe import ProbeInfo
 from .recipe import Recipe
-from .sampler import Slot, bucket_of, expected_slots, offset_s, pair_tiers, parse_showinfo, select_expr
+from .sampler import bucket_of, expected_slots, offset_s, pair_tiers, parse_showinfo, select_expr
 
 TONEMAP = (
     "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
@@ -63,6 +63,7 @@ class ClipResult:
     decoder: str = ""  # how the source was decoded: the GPU decoder or "cpu"
     source_keyint_s: float | None = None  # median keyframe interval of the source (first 30 s); None = unknown
     extract_method: str = ""  # "seek" (one seek per sample, low tier from windows) or "pass" (whole-video passes)
+    scene_other_buckets: tuple[int, ...] = ()
 
 
 def pre_filters(info: ProbeInfo) -> list[str]:
@@ -601,6 +602,7 @@ def extract_clip(
     use_gpu: bool = False,
     decode: gpu.DecodeCheck | None = None,
     keep_ranges_s: list[list[float]] | None = None,
+    other_ranges_s: list[list[float]] | None = None,
 ) -> ClipResult:
     """All tiers for one clip into frames_root/<clip_key>/<tier>/; stage is scratch space.
 
@@ -649,13 +651,21 @@ def extract_clip(
         if not pairing.slots:
             raise ExtractError("no complete slots across tiers")
         slots = pairing.slots
+        other_buckets: list[int] = []
         if keep_ranges_s is not None:
-            def inside_review(slot: Slot) -> bool:
+            ranges = sorted((start, end, other) for other, group in (
+                (False, keep_ranges_s), (True, other_ranges_s or []),
+            ) for start, end in group)
+            starts = [start for start, _, _ in ranges]
+            slots = []
+            for slot in pairing.slots:
                 timestamps = [slot.bucket * recipe.interval_s, *slot.pts.values()]
-                first, last = min(timestamps), max(timestamps)
-                return any(start <= first and last < end for start, end in keep_ranges_s)
-
-            slots = [slot for slot in slots if inside_review(slot)]
+                i = bisect_right(starts, min(timestamps)) - 1
+                if i < 0 or max(timestamps) >= ranges[i][1]:
+                    continue
+                slots.append(slot)
+                if ranges[i][2]:
+                    other_buckets.append(slot.bucket)
             if not slots:
                 raise ExtractError("no complete slots inside the confirmed scene ranges")
         if recipe.frame_mode == "compact":
@@ -706,6 +716,7 @@ def extract_clip(
         max_align_err_s=pairing.max_align_err_s,
         x264_core=next((e.x264_core for e in encodes.values() if e.x264_core), ""),
         images=images,
+        scene_other_buckets=tuple(other_buckets),
         low_encoder=_summary(e.encoder for e in encodes.values()),
         gpu_fallback=next((e.gpu_fallback for e in encodes.values() if e.gpu_fallback), ""),
         decoder=gpu.GPU_DECODE if hw_src else "cpu",

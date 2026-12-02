@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scene review</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101411; color: #edf2ed; }
+    * { box-sizing: border-box; }
+    body { max-width: 1440px; margin: 0 auto; padding: clamp(16px, 3vw, 42px); }
+    h1, h2, p { margin: 0; }
+    header { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 24px; }
+    h1 { font-size: clamp(1.6rem, 3vw, 2.25rem); }
+    header p { margin-top: 6px; overflow-wrap: anywhere; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 340px); gap: 22px; }
+    .panel { min-width: 0; background: #171e19; border: 1px solid #344338; border-radius: 14px; padding: 16px; }
+    .player { padding: 0; overflow: hidden; }
+    video { display: block; width: 100%; aspect-ratio: 16/9; max-height: 62vh; background: #080a08; }
+    .controls { padding: 16px; display: grid; gap: 12px; }
+    .top, .navigation, .actions, .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .top { justify-content: space-between; }
+    .status { color: #bfcec1; font-size: .9rem; min-height: 1.3em; }
+    .notice { color: #ffd39c; }
+    .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    button, select { font: inherit; border: 1px solid #506054; border-radius: 8px; background: #222c24; color: inherit; padding: 8px 11px; }
+    button { cursor: pointer; }
+    button:hover:not(:disabled) { filter: brightness(1.17); }
+    button:disabled { cursor: default; opacity: .46; }
+    :focus-visible { outline: 3px solid #e0f59e; outline-offset: 3px; }
+    .actions button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 55px; font-size: 1.125rem; font-weight: 700; }
+    #game { background: #c9edaa; color: #182314; border-color: #c9edaa; }
+    #other { background: #ffd7b1; color: #2c1a12; border-color: #ffd7b1; }
+    kbd { font: 600 .85em system-ui; border: 1px solid currentColor; border-radius: 5px; padding: 1px 5px; }
+    #finish { background: #e8f0e5; color: #142017; font-weight: 700; flex-shrink: 0; }
+    aside { align-self: start; display: grid; gap: 12px; }
+    aside h2 { font-size: 1.05rem; }
+    progress { width: 100%; accent-color: #c9edaa; }
+    .threshold { display: grid; gap: 4px; }
+    .threshold input { width: 100%; accent-color: #c9edaa; }
+    ol { margin: 0; padding: 4px; list-style: none; max-height: 48vh; overflow: auto; }
+    li + li { margin-top: 4px; }
+    li button { display: flex; width: 100%; justify-content: space-between; gap: 4px; font-size: .86rem; text-align: left; }
+    li button[aria-current="true"] { background: #394c3d; border-color: #a7c6ad; }
+    li button span:last-child { text-align: right; }
+    .game-label { color: #c9edaa; }
+    .other-label { color: #ffd7b1; }
+    #samples button { font-size: .8rem; margin: 2px 3px 2px 0; }
+    dialog { max-width: min(420px, 90vw); padding: 20px; border-radius: 12px; background: #171e19; color: inherit; border: 1px solid #506054; }
+    dialog::backdrop { background: #000b; }
+    dialog p { margin: 12px 0; }
+    [hidden] { display: none !important; }
+    @media (max-width: 780px) { .layout { grid-template-columns: minmax(0, 1fr); } video { max-height: none; } ol { max-height: 36vh; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Scene review</h1><p id="recording" class="status">Loading recording…</p></div>
+    <button id="finish" type="button" disabled>Finish review</button>
+  </header>
+  <div id="message" class="notice status" role="alert"></div>
+  <main class="layout">
+    <section class="panel player" aria-label="Scene playback and labels">
+      <video id="video" src="/video" controls preload="metadata" playsinline aria-label="Recording"></video>
+      <div class="controls">
+        <div class="top"><h2 id="position">Scene</h2><span id="range" class="status"></span></div>
+        <div class="actions">
+          <button id="game" type="button" disabled>Game <kbd>G</kbd></button>
+          <button id="other" type="button" disabled>Not game <kbd>N</kbd></button>
+        </div>
+        <div class="navigation">
+          <button id="previous" type="button" disabled aria-label="Previous scene">←</button>
+          <button id="replay" type="button" disabled>Play scene</button>
+          <button id="next" type="button" disabled aria-label="Next scene">→</button>
+          <button id="split" type="button" disabled>Split at playhead</button>
+          <button id="clear" type="button" disabled>Clear label</button>
+        </div>
+        <div class="status">Leave another supported game or an uncertain scene unlabeled. Menus and in-game replays count as Game.</div>
+        <div id="scores" hidden>
+          <p id="score" class="status"></p>
+          <div id="samples" aria-label="Jump to model samples"></div>
+        </div>
+        <div id="saved" class="status" aria-live="polite"></div>
+      </div>
+    </section>
+    <aside class="panel" aria-label="Scene list">
+      <h2>Scenes</h2>
+      <progress id="progress" value="0" max="1" aria-label="Reviewed scenes"></progress>
+      <p id="counts" class="status"></p>
+      <div id="model-controls" class="threshold" hidden>
+        <label for="threshold">Flag scores below <output id="threshold-value">55%</output></label>
+        <input type="range" id="threshold" min="0" max="100" step="1" value="55">
+        <p id="coverage" class="status" aria-live="polite"></p>
+      </div>
+      <label class="filters" for="filter">Show <select id="filter"><option value="all">All scenes</option><option value="open">Unlabeled</option><option value="flagged" hidden>Model flags</option></select></label>
+      <ol id="list" aria-label="Scenes and labels"></ol>
+    </aside>
+  </main>
+  <dialog id="finish-dialog">
+    <form method="dialog">
+      <h2>Finish review?</h2>
+      <p id="finish-summary"></p>
+      <div class="navigation"><button value="cancel" autofocus>Continue reviewing</button><button value="finish">Save for extraction</button></div>
+    </form>
+  </dialog>
+  <script>
+    'use strict';
+    const byId = id => document.getElementById(id);
+    const video = byId('video');
+    const threshold = byId('threshold');
+    const filter = byId('filter');
+    const labels = { game: 'Game', other: 'Not game', '': 'Unlabeled' };
+    const dialog = byId('finish-dialog');
+    let state;
+    let active = 0;
+    let busy = false;
+    let videoError = false;
+
+    function timeText(seconds, precise = false) {
+      const whole = Math.floor(seconds);
+      const hours = Math.floor(whole / 3600);
+      const pad = n => String(n).padStart(2, '0');
+      const clock = `${pad(Math.floor(whole / 60) % 60)}:${pad(whole % 60)}`;
+      const fraction = precise ? `.${pad(Math.floor((seconds - whole) * 100))}` : '';
+      return `${hours ? `${hours}:` : ''}${clock}${fraction}`;
+    }
+
+    function tally() {
+      return state.scenes.reduce((counts, scene) => {
+        counts[scene.label] += 1;
+        return counts;
+      }, { game: 0, other: 0, '': 0 });
+    }
+
+    function isFlagged(scene) {
+      return scene.samples.some(([, score, other]) => other || score < Number(threshold.value) / 100);
+    }
+
+    function render() {
+      if (!state) return;
+      const scene = state.scenes[active];
+      const counts = tally();
+      const total = state.scenes.length;
+      byId('recording').textContent = `${state.game.replaceAll('_', ' ')} · ${state.name}`;
+      byId('position').textContent = `Scene ${active + 1} of ${total}`;
+      byId('range').textContent = `${timeText(scene.start, true)}–${timeText(scene.end, true)} · ${labels[scene.label]}`;
+      byId('game').setAttribute('aria-pressed', String(scene.label === 'game'));
+      byId('other').setAttribute('aria-pressed', String(scene.label === 'other'));
+      byId('progress').max = total;
+      byId('progress').value = total - counts[''];
+      byId('counts').textContent = `${counts.game} game · ${counts.other} not game · ${counts['']} unlabeled`;
+      byId('saved').textContent = state.saved ? 'Saved for extraction' : state.draft ? 'Draft saved' : '';
+      byId('finish').disabled = busy || state.saved || counts.game + counts.other === 0;
+      byId('previous').disabled = busy || active === 0;
+      byId('next').disabled = busy || active === total - 1;
+      byId('clear').disabled = busy || !scene.label;
+      for (const id of ['game', 'other', 'replay', 'split']) byId(id).disabled = busy || videoError || video.readyState < 1;
+      byId('model-controls').hidden = !state.model;
+      byId('scores').hidden = !state.model;
+      filter.querySelector('[value="flagged"]').hidden = !state.model;
+      if (state.model) renderScores(scene);
+      renderList();
+    }
+
+    function renderScores(scene) {
+      byId('threshold-value').textContent = `${threshold.value}%`;
+      const flagged = state.scenes.filter(isFlagged);
+      const seconds = flagged.reduce((sum, row) => sum + row.end - row.start, 0);
+      const other = state.scenes.filter(row => row.label === 'other' && row.samples.length);
+      const caught = other.filter(isFlagged).length;
+      const withoutScores = state.scenes.filter(row => row.label === 'other' && !row.samples.length).length;
+      byId('coverage').textContent = `${flagged.length} flagged (${timeText(seconds)} total). ${caught}/${other.length} scored Not game scenes caught.${withoutScores ? ` ${withoutScores} without scores.` : ''}`;
+      const scores = scene.samples.map(([, score]) => score);
+      const percent = score => `${Math.round(score * 100)}%`;
+      byId('score').textContent = scores.length
+        ? `Expected game · Lowest ${percent(Math.min(...scores))} · Average ${percent(scores.reduce((a, b) => a + b, 0) / scores.length)}`
+        : 'No model sample in this scene.';
+      byId('samples').replaceChildren(...scene.samples.map(([time, probability, other]) => {
+        const button = document.createElement('button');
+        button.textContent = `${timeText(time)} · ${percent(probability)}${other ? ' · Other' : ''}`;
+        button.disabled = videoError || video.readyState < 1 || busy;
+        button.addEventListener('click', () => { video.pause(); video.currentTime = time; });
+        return button;
+      }));
+    }
+
+    function renderList() {
+      const list = byId('list');
+      const items = document.createDocumentFragment();
+      state.scenes.forEach((scene, index) => {
+        const flagged = isFlagged(scene);
+        if ((filter.value === 'open' && scene.label) || (filter.value === 'flagged' && !flagged)) return;
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.disabled = busy;
+        if (index === active) button.setAttribute('aria-current', 'true');
+        const caption = document.createElement('span');
+        caption.textContent = `${index + 1} · ${timeText(scene.start)}`;
+        const label = document.createElement('span');
+        if (scene.label) label.className = `${scene.label}-label`;
+        label.textContent = `${labels[scene.label]}${flagged ? ' · Flagged' : ''}`;
+        button.append(caption, label);
+        button.addEventListener('click', () => { select(index); document.querySelector('[aria-current="true"]')?.focus(); });
+        item.append(button);
+        items.append(item);
+      });
+      if (!items.childNodes.length) {
+        const empty = document.createElement('li');
+        empty.className = 'status';
+        empty.textContent = 'No scenes match this filter.';
+        items.append(empty);
+      }
+      list.replaceChildren(items);
+    }
+
+    function select(index, focus = false) {
+      if (!state || busy || index < 0 || index >= state.scenes.length) return;
+      active = index;
+      video.pause();
+      if (!videoError && video.readyState >= 1) video.currentTime = state.scenes[active].start;
+      render();
+      const current = byId('list').querySelector('[aria-current="true"]');
+      if (current && (current.offsetTop < byId('list').scrollTop || current.getBoundingClientRect().bottom > byId('list').getBoundingClientRect().bottom)) {
+        current.scrollIntoView({ block: 'nearest' });
+      }
+      if (focus) byId('game').focus({ preventScroll: true });
+    }
+
+    async function edit(action, fields = {}, advance = false) {
+      if (!state || busy) return;
+      busy = true;
+      const focused = document.activeElement;
+      byId('message').textContent = '';
+      render();
+      try {
+        const response = await fetch('/api/edit', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Review-Token': state.token },
+          body: JSON.stringify({ action, revision: state.revision, index: active, ...fields })
+        });
+        const updated = await response.json();
+        if (!response.ok) throw new Error(updated.error);
+        state = updated;
+        busy = false;
+        if (advance) {
+          const next = state.scenes.findIndex((scene, index) => index > active && !scene.label);
+          if (next >= 0) { select(next, true); return; }
+        }
+        if (action === 'split') { select(active + 1, true); return; }
+      } catch (error) {
+        byId('message').textContent = error.message || 'Could not save the review.';
+      } finally {
+        if (busy) busy = false;
+      }
+      render();
+      if (focused instanceof HTMLButtonElement && !focused.disabled) focused.focus({ preventScroll: true });
+    }
+
+    function mark(label) {
+      if (videoError || video.readyState < 1) return;
+      const scene = state.scenes[active];
+      if (video.currentTime < scene.start - .01 || video.currentTime > scene.end + .3) {
+        byId('message').textContent = 'Select the scene at the playhead before labeling.';
+        return;
+      }
+      video.pause();
+      edit('label', { label }, true);
+    }
+
+    function play() {
+      if (!state) return;
+      video.currentTime = state.scenes[active].start;
+      video.play().catch(() => { byId('message').textContent = 'Playback could not start. Try the video controls.'; });
+    }
+
+    byId('game').addEventListener('click', () => mark('game'));
+    byId('other').addEventListener('click', () => mark('other'));
+    byId('previous').addEventListener('click', () => select(active - 1));
+    byId('next').addEventListener('click', () => select(active + 1));
+    byId('replay').addEventListener('click', play);
+    byId('split').addEventListener('click', () => { video.pause(); edit('split', { time: video.currentTime }); });
+    byId('clear').addEventListener('click', () => edit('label', { label: '' }));
+    byId('finish').addEventListener('click', () => {
+      const counts = tally();
+      byId('finish-summary').textContent = `${counts.game} Game and ${counts.other} Not game scenes will be saved for extraction. ${counts[''] ? `${counts['']} unlabeled scenes will be skipped.` : 'Every scene is labeled.'}`;
+      dialog.returnValue = '';
+      dialog.showModal();
+    });
+    dialog.addEventListener('close', () => { if (dialog.returnValue === 'finish') edit('finish'); });
+    threshold.addEventListener('input', () => {
+      sessionStorage.setItem('scene-review-threshold', threshold.value);
+      render();
+    });
+    filter.addEventListener('change', renderList);
+    video.addEventListener('loadedmetadata', () => select(active));
+    video.addEventListener('error', () => {
+      videoError = true;
+      byId('message').textContent = 'This browser could not play the recording. Try a browser that supports its video format, or review a browser-compatible copy (H.264 MP4 or WebM).';
+      render();
+    });
+    video.addEventListener('timeupdate', () => {
+      if (!state || video.paused) return;
+      const {start, end} = state.scenes[active];
+      if (video.currentTime >= end) {
+        video.pause();
+        video.currentTime = Math.max(start, end - .06);
+      }
+    });
+    video.addEventListener('seeked', () => {
+      if (!state || busy || !video.paused) return;
+      const time = video.currentTime;
+      const scene = state.scenes[active];
+      if (time >= scene.start - .01 && time < scene.end) return;
+      const index = state.scenes.findIndex(row => row.start <= time && time < row.end);
+      if (index >= 0 && index !== active) { active = index; render(); }
+    });
+    document.addEventListener('keydown', event => {
+      if (!state || busy || dialog.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;
+      const key = event.key.toLowerCase();
+      if (key === 'g' || key === 'n') {
+        event.preventDefault();
+        mark(key === 'g' ? 'game' : 'other');
+      } else if ((key === 'arrowleft' || key === 'arrowright') && event.target !== video) {
+        event.preventDefault();
+        select(active + (key === 'arrowleft' ? -1 : 1));
+      }
+    });
+    fetch('/api/state').then(response => {
+      if (!response.ok) throw new Error('Could not load the review.');
+      return response.json();
+    }).then(data => {
+      state = data;
+      threshold.value = sessionStorage.getItem('scene-review-threshold') ?? String(Math.round(data.threshold * 100));
+      const firstOpen = state.scenes.findIndex(scene => !scene.label);
+      select(firstOpen < 0 ? 0 : firstOpen);
+    }).catch(error => { byId('message').textContent = error.message; });
+  </script>
+</body>
+</html>
