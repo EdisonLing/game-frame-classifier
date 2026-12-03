@@ -225,7 +225,7 @@ Package what exists; keep text short and figure-heavy.
 | 4e.1 | [Clip link auto sources](tools/clip-link-auto-source.md) | 1 | **implemented** | One source per uploader (`friend_<username>` by default, remembered; block in the uploader file); sorter takes sources from folders |
 | 4e.2 | [Web video links, uploader listing and content types](tools/clip-link-web.md) | 1 | **implemented** | Video links with source attribution, uploader listing, unlabelled flag and sorter filter; content type per video or channel tag |
 | 4e.3 | [Channel sampling](tools/clip-channel-sample.md) | 1 | **implemented** | `gfc-fetch-clips --channel <url> --max-time H` (default 3 h): weighted recent sample by time; mode `new` or `total` (minimum held hours, never shrinks); keep/skip preview before download |
-| 4f | [Label review](tools/label-review.md) | 2 | specified | Flag frames a model disagrees with; quarantine, confirm or relabel; out-of-fold for train |
+| 4f | [Label review](tools/label-review.md) | 2 | **implemented** | Review suspected label errors using out-of-sample predictions |
 | 4h | [Ingest stills](tools/ingest-stills.md) | 1 | **implemented** | Labelled still images to frame_sources clips; dataset groups kept whole, made-up groups marked; licence gate for public sources |
 | 4g | [Public dataset licences](tools/public-licenses.md) | 1 | **implemented** | Save each public dataset's licence before its media; generated attribution document for active sources; per-split licence list |
 | 4i | [Scene splitter](tools/scene-splitter.md) | 2 | **implemented** | Review broadcast scenes in a local browser, with optional model hints. Extract confirmed Game and Other ranges under one clip ID. |

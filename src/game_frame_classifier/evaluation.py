@@ -529,7 +529,10 @@ def build_metrics(
         "provenance": {
             "run_id": run["run_id"],
             "model_type": run["model_type"],
-            "split_id": run["split_id"],
+            "split_id": json.loads((split_dir / "summary.json").read_text(encoding="utf-8")).get(
+                "split_id", split_dir.name
+            ),
+            "train_time_split_id": run["split_id"],
             "split": split,
             # Hash of the split file actually scored; compare pairs runs on this.
             "split_hash": split_hashes(split_dir).get(split),

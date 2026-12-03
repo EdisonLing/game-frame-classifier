@@ -161,10 +161,14 @@ def test_compare_two_runs(tmp_path):
     run_a = tmp_path / "runs" / "fake" / "runA"
     run_b = tmp_path / "runs" / "fake" / "runB"
     _write_run(run_a, split_dir)
-    _write_run(run_b, split_dir)
+    reviewed_split = split_dir.with_name("reviewed")
+    _write_run(run_b, reviewed_split)
     register_predictor_loader("fake", lambda p: AlwaysRight() if p.name == "runA" else AlwaysClass0())
     evaluate_run(run_a, "val", data_root=data_root)
-    evaluate_run(run_b, "val", data_root=data_root)
+    eval_b = evaluate_run(run_b, "val", data_root=data_root, split_dir=split_dir)
+    provenance = json.loads((eval_b / "metrics.json").read_text(encoding="utf-8"))["provenance"]
+    assert provenance["split_id"] == split_dir.name
+    assert provenance["train_time_split_id"] == reviewed_split.name
     out = compare_runs(run_a, run_b, "val", data_root=data_root)
     assert (out / "val.csv").is_file()
     assert (out / "val.md").is_file()

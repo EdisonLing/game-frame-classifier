@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label review</title>
+<style>
+:root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #edf1f6; background: #12171d; }
+body { margin: 0; }
+main { max-width: 1200px; margin: auto; padding: clamp(16px, 4vw, 48px); }
+header { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-bottom: 1px solid #36434f; margin-bottom: 22px; }
+h1 { margin: 0 0 10px; font-size: 1.65rem; }
+h2 { margin: 0 0 4px; font-size: 1.35rem; }
+p, ol { margin: 0 0 12px; }
+.layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(245px, 1fr); gap: 24px; }
+figure { margin: 0; }
+#frame { display: block; width: 100%; aspect-ratio: 16 / 9; background: #0b0f13; object-fit: contain; border-radius: 8px; }
+figcaption, #status, .muted { color: #acbece; }
+#nearby, .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+#nearby button { padding: 4px; flex: 0 1 110px; min-width: 48px; }
+#nearby img { width: 100%; display: block; border-radius: 3px; }
+[aria-pressed="true"] { border-color: #80d7c3; }
+aside { border: 1px solid #36434f; background: #19222b; border-radius: 8px; padding: 18px; align-self: start; }
+ol { padding-left: 22px; }
+button, select, input { color: inherit; background: #243240; font: inherit; padding: 7px 10px; border: 1px solid #5b7080; border-radius: 6px; }
+button { cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #80d7c3; outline-offset: 3px; }
+#keep { background: #1c544c; }
+#exclude { background: #582e37; }
+#message { min-height: 1.5em; color: #ffd2a0; margin-top: 12px; }
+dialog { background: #19222b; color: inherit; border: 1px solid #5b7080; border-radius: 8px; padding: 20px; }
+dialog::backdrop { background: #000a; }
+dialog label { display: block; margin: 12px 0; }
+[hidden] { display: none !important; }
+@media (max-width: 740px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+<header><h1>Label review</h1><p id="status" aria-live="polite">Loading review…</p></header>
+<section id="workspace" class="layout" hidden>
+  <figure>
+    <img id="frame" alt="Frame under review">
+    <figcaption id="caption"></figcaption>
+    <div id="nearby" aria-label="Nearby frames"></div>
+  </figure>
+  <aside>
+    <p class="muted" id="kind"></p>
+    <h2 id="game"></h2>
+    <p id="score"></p>
+    <p>Model predictions</p>
+    <ol id="predictions"></ol>
+    <div class="actions">
+      <button id="keep" aria-keyshortcuts="K">Keep · K</button>
+      <button id="relabel" aria-keyshortcuts="R">Relabel · R</button>
+      <button id="exclude" aria-keyshortcuts="X">Exclude · X</button>
+      <button id="skip" aria-keyshortcuts="S">Skip · S</button>
+    </div>
+    <p class="muted">Decisions apply to the selected frame.</p>
+  </aside>
+</section>
+<p id="complete" hidden>No frames left in this queue.</p>
+<button id="undo" aria-keyshortcuts="U" disabled>Undo · U</button>
+<p id="message" role="status"></p>
+<dialog id="decision">
+  <form id="edit">
+    <h2 id="dialog-title"></h2>
+    <label id="relabel-field">Correct label <select id="class"></select></label>
+    <label id="name-field">Other name <input id="name" maxlength="32" placeholder="cutaway"></label>
+    <label id="reason-field">Reason <select id="reason">
+      <option value="unusable">Unusable</option><option value="ambiguous">Ambiguous</option>
+      <option value="duplicate">Duplicate</option>
+    </select></label>
+    <div class="actions"><button type="submit">Save decision</button><button id="cancel" type="button">Cancel</button></div>
+    <p id="dialog-message" role="status"></p>
+  </form>
+</dialog>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const dialog = byId("decision");
+const label = byId("class");
+const controls = ["keep", "relabel", "exclude", "skip", "undo"];
+let state, busy = false, context = false, dialogAction;
+
+function percent(value) { return (100 * value).toFixed(1) + "%"; }
+function updateControls() {
+  for (const id of controls) {
+    byId(id).disabled = busy || (id === "undo" ? !state?.can_undo : !state?.item || (context && id !== "skip"));
+  }
+}
+
+function showImage(image, time) {
+  context = image !== state.item.image;
+  byId("frame").src = "/frame/" + image;
+  byId("frame").alt = context ? "Nearby frame for context" : "Frame under review";
+  byId("caption").textContent = (context ? "Context · " : "Selected frame · ") + time.toFixed(1) + " s";
+  for (const button of byId("nearby").children) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.image) === image));
+  }
+  updateControls();
+}
+
+function render(next) {
+  state = next;
+  const item = state.item;
+  byId("status").textContent = state.reviewed + " reviewed · " + state.remaining + " remaining · " + state.skipped + " skipped";
+  byId("workspace").hidden = !item;
+  byId("complete").hidden = Boolean(item);
+  byId("nearby").replaceChildren();
+  if (item) {
+    byId("kind").textContent = (item.spot_check ? "Spot check · " : "") + item.source + " · " + item.clip;
+    byId("game").textContent = state.names[item.game];
+    byId("score").textContent = percent(item.probability) + " assigned to current label";
+    byId("predictions").replaceChildren(...item.scores.map(([game, score]) => {
+      const line = document.createElement("li");
+      line.textContent = state.names[game] + " · " + percent(score);
+      return line;
+    }));
+    for (const frame of item.nearby) {
+      const button = document.createElement("button");
+      const image = document.createElement("img");
+      button.dataset.image = frame.image;
+      button.title = frame.time.toFixed(1) + " s" + (frame.image === item.image ? " · Selected frame" : "");
+      image.alt = button.title;
+      image.src = "/frame/" + frame.image;
+      button.append(image);
+      button.onclick = () => showImage(frame.image, frame.time);
+      byId("nearby").append(button);
+    }
+    showImage(item.image, item.time);
+  }
+  updateControls();
+}
+
+async function edit(action, extra = {}) {
+  if (busy) return;
+  busy = true;
+  updateControls();
+  byId("message").textContent = "";
+  byId("dialog-message").textContent = "";
+  try {
+    const response = await fetch("/api/edit", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Review-Token": state.token},
+      body: JSON.stringify({action, revision: state.revision, slot_id: state.item?.slot_id, ...extra})
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    if (dialog.open) dialog.close();
+    render(result);
+  } catch (error) {
+    byId(dialog.open ? "dialog-message" : "message").textContent = error.message;
+  } finally {
+    busy = false;
+    updateControls();
+  }
+}
+
+function otherField() {
+  const show = dialogAction === "relabel" && label.value === "Other";
+  byId("name-field").hidden = !show;
+  byId("name").required = show;
+}
+function openDecision(action) {
+  dialogAction = action;
+  const relabel = action === "relabel";
+  byId("dialog-title").textContent = relabel ? "Relabel frame" : "Exclude frame";
+  byId("relabel-field").hidden = !relabel;
+  byId("reason-field").hidden = relabel;
+  byId("name").value = "";
+  byId("dialog-message").textContent = "";
+  label.replaceChildren(...Object.entries(state.names).filter(([game]) => game !== state.item.game)
+    .map(([game, name]) => new Option(name, game)));
+  otherField();
+  dialog.showModal();
+}
+label.onchange = otherField;
+byId("cancel").onclick = () => dialog.close();
+byId("edit").onsubmit = event => {
+  event.preventDefault();
+  edit(dialogAction, {game: label.value, detail: dialogAction === "relabel" ? byId("name").value : byId("reason").value});
+};
+for (const id of controls) {
+  byId(id).onclick = () => id === "relabel" || id === "exclude" ? openDecision(id) : edit(id);
+}
+document.addEventListener("keydown", event => {
+  if (dialog.open || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+  const id = {k: "keep", r: "relabel", x: "exclude", s: "skip", u: "undo"}[event.key.toLowerCase()];
+  if (id && !byId(id).disabled) {
+    event.preventDefault();
+    byId(id).click();
+  }
+});
+byId("frame").addEventListener("error", () => {
+  byId("message").textContent = "Image unavailable. Check the data folder or skip this frame.";
+  context = true;
+  updateControls();
+});
+fetch("/api/state").then(async response => {
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  render(data);
+}).catch(error => { byId("status").textContent = error.message; });
+</script>
+</body>
+</html>

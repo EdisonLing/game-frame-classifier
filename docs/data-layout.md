@@ -13,6 +13,7 @@ data/
   received_originals/  # files sent outside the kit (zips of original videos), kept as received; backup only
   incoming_clips/    # gfc-fetch-clips downloads (local only), then gfc-sort-clips
   sorting/           # clip sorter sessions (sheets cache, decisions, apply reports)
+  review/            # model-assisted label review sessions and reviewed development splits (local only)
   frame_sources/     # native-res stills per clip (local only) — D26; from gfc-ingest-pack / gfc-make-sources
   frames/            # 256×144 model-size frames derived from frame_sources (local only)
   manifests/         # index tables and split manifests (local only)
