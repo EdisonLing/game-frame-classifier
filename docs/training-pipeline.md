@@ -170,6 +170,9 @@ train = ["numpy", "torch", "torchvision", "scikit-learn", "matplotlib"]
 
 Training and tuning read `train` and `val` only. The two test splits are opened by one code path, `gfc-evaluate --split test_session|test_source`, which appends a line to `data/runs/holdout_access.jsonl` each time. Model selection, thresholds and hyperparameters are chosen on `val`. Because `val` both selects and reports, val numbers are slightly optimistic for both models alike; the test splits give the unbiased number.
 
+Audit existing training labels with out-of-fold predictions from whole source
+groups. [Grouped cross-validation for label auditing](grouped-label-auditing.md)
+
 ---
 
 ## 4. Decisions

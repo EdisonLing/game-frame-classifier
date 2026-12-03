@@ -22,6 +22,7 @@ label as a ranking signal.
 - `oof` scores existing training slots with independently trained CNN folds.
   Aliases in a configured source group stay together. Each fold trains on
   the other groups and excludes held-out groups from early stopping.
+  [Grouped cross-validation for label auditing](../../grouped-label-auditing.md)
 - Test splits are unavailable in the reviewer. Its scoring commands read
   only development rows and split membership metadata.
 
