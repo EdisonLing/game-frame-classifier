@@ -35,6 +35,8 @@ queued current-label score. The localhost page shows the assigned-tier frame,
 nearby slots, clip time and top three predictions. Keep (`K`), Relabel (`R`),
 Exclude (`X`), Skip (`S`) and Undo (`U`) work with the keyboard. Skip leaves
 the slot undecided. Review each affected slot before changing its label.
+When relabeling a frame as Other, the name defaults to `cutaway` and can be
+edited before saving.
 
 A cleaner model might find more label errors in the next round. Measure that
 separately from classification accuracy. Compare the original and retrained

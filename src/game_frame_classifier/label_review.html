@@ -67,7 +67,7 @@ dialog label { display: block; margin: 12px 0; }
   <form id="edit">
     <h2 id="dialog-title"></h2>
     <label id="relabel-field">Correct label <select id="class"></select></label>
-    <label id="name-field">Other name <input id="name" maxlength="32" placeholder="cutaway"></label>
+    <label id="name-field">Other name <input id="name" maxlength="32" value="cutaway"></label>
     <label id="reason-field">Reason <select id="reason">
       <option value="unusable">Unusable</option><option value="ambiguous">Ambiguous</option>
       <option value="duplicate">Duplicate</option>
@@ -169,7 +169,8 @@ function openDecision(action) {
   byId("dialog-title").textContent = relabel ? "Relabel frame" : "Exclude frame";
   byId("relabel-field").hidden = !relabel;
   byId("reason-field").hidden = relabel;
-  byId("name").value = "";
+  const otherName = byId("name");
+  otherName.value = otherName.defaultValue;
   byId("dialog-message").textContent = "";
   label.replaceChildren(...Object.entries(state.names).filter(([game]) => game !== state.item.game)
     .map(([game, name]) => new Option(name, game)));
