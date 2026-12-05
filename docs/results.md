@@ -546,7 +546,7 @@ Main confusions: Overwatch 2 called CS2 (18) or Marvel Rivals (17); Other called
 
 **Question.** (1) Does the data added since the last entry (new people for Overwatch 2, CS2, League of Legends and Other, three additional contributors) improve the CNN on the same validation rows, once seed noise is accounted for? (2) How well does the CNN recognise a person it never saw, for every person and game where that can be measured?
 
-**Data.** Default split policy (personal and contributor sources, no public datasets), 14 people (P1–P14), 15 sources, 683 clips, 14,996 extracted slots of which 11,055 were kept by cleaning (rejected: 3,836 near-duplicates, 104 blurred, 1 black). Split `v1x` is the `v1` ledger extended with the new data under its own id, so every earlier val and test_session slot stays where it was; `v1` itself is unchanged (split hashes identical). New people since `v1`: P12, P13, and P14 (contributors). No source labelled as downloaded from the public web (`yt_`, kind `web`) is in this data yet.
+**Data.** Default split policy (personal and contributor sources, no public datasets), 14 people (P1–P14), 15 sources, 683 clips, 14,996 extracted slots of which 11,055 were kept by cleaning (rejected: 3,836 near-duplicates, 104 blurred, 1 black). Split `v1x` is the `v1` ledger extended with the new data under its own id, so every earlier val and test_session slot stays where it was; `v1` itself is unchanged (split hashes identical). New people since `v1`: P12, P13, and P14 (contributors).
 
 | Split `v1x` | Slots | Videos | Sessions |
 |---|---:|---:|---:|

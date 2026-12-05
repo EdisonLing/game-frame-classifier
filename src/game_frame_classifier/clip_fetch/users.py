@@ -1,4 +1,4 @@
-"""Uploader → source mapping (medal_users.csv; Medal and YouTube)."""
+"""Map uploaders to source aliases."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def validate_source(text: str) -> str:
 
 
 def load_users(path: Path | str) -> dict[str, dict[str, str]]:
-    """Load medal_users.csv keyed by uploader_id; a later row for the same uploader wins.
+    """Load the registry keyed by uploader_id; a later row for the same uploader wins.
 
     Old files without a content_type column read that field as empty.
     """
@@ -111,7 +111,7 @@ def decide(
     """Decide each new uploader: accept with proposed source when ask is None, else ask.
 
     Each item is (uploader_id, name, count) or (uploader_id, name, count, prefix).
-    Prefix defaults to ``friend`` (Medal); YouTube uses ``yt``.
+    The default prefix is ``friend``. Callers can supply another namespace.
     Returns rows keyed by uploader_id.
     """
     decided: dict[str, dict[str, str]] = {}

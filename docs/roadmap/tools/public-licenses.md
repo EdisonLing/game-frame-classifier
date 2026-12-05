@@ -92,5 +92,5 @@ Written for an agent that builds exactly this and decides nothing; ask the user 
 4. **`scripts/prototype_public_stills.py`**: call `fetch_license` before downloading and `record_download` after.
 5. **`dataset_splitter.py`**: write `licenses.json` / `licenses.md` (Behaviour 5).
 6. **`train.py`, `baseline.py`**: copy the split's `licenses.json` into the run folder when present.
-7. **`pyproject.toml`**: `gfc-licenses = "game_frame_classifier.public_sources:main"`. **`docs/data-layout.md`**: the split files. **`.edutil/agents/skills/run-report`** is not edited by the agent; list the needed change in the final report.
+7. **`pyproject.toml`**: `gfc-licenses = "game_frame_classifier.public_sources:main"`. **`docs/data-layout.md`**: the split files.
 8. **Tests** as in the Testing table.

@@ -22,7 +22,7 @@ Some contributors share cloud copies of clips. The downloader uses a game label 
 
 ## Later: other sites
 
-Insights.gg, Twitch clips and other video sites may be added later. Each needs its own link parsing, a way to get the game, its own tests with a fake downloader, a check of that site's terms, and a real-link test with permission before it is enabled. Not built; until then the tool refuses those links.
+Additional sources may be added later. Each needs its own link parsing, a way to get the game, its own tests with a fake downloader, a check of that site's terms, and a real-link test with permission before it is enabled. Not built; until then the tool refuses those links.
 
 ## Spike results (2026-11-18, yt-dlp 2026.10.26, three permitted clip links)
 
@@ -83,7 +83,7 @@ Exit codes: `0` all done (including nothing new), `1` at least one link failed, 
 
    CS:GO counts as CS2 and Overwatch 1 as Overwatch 2 (decisions log, 2026-11-18).
 4. **Skip finished links.** A link whose `clip_id` (or URL, depending on the source) has `status = ok` in `fetch_log.csv` and whose file still exists is skipped.
-5. **Download** with the yt-dlp Python API (`yt_dlp.YoutubeDL`), one link at a time, options: `format: "bestvideo*+bestaudio/best"`, `merge_output_format: "mp4"`, `noplaylist: True`, `retries: 3`, `outtmpl` to a temporary name in the output folder, `quiet: True`. Read from the returned info: `timestamp` (or `upload_date`), `title`, `duration`, `id`. Any HTTP 429 stops the run with exit 3.
+5. **Download** with the yt-dlp Python API, one link at a time, options: `format: "bestvideo*+bestaudio/best"`, `merge_output_format: "mp4"`, `noplaylist: True`, `retries: 3`, `outtmpl` to a temporary name in the output folder, `quiet: True`. Read from the returned info: `timestamp` (or `upload_date`), `title`, `duration`, `id`. Any HTTP 429 stops the run with exit 3.
 6. **Name the file** `<slug or site>__<YYYY-MM-DD>__<HH-MM-SS>__<clip_id>.mp4`, the time being the upload time in local time (from `timestamp`; from `upload_date` at 00-00-00 if only the date is known; from the download time if neither, marked in the log). `sourcing.timeinfo` reads `YYYY-MM-DD__HH-MM-SS` from file names, so recording sessions (D30) come out close to right. Also set the file's modification time to the upload time. The upload time is not the recording time; for the automatically uploaded clips checked in the spike they are minutes apart.
 7. **Log** every link in `fetch_log.csv` (append one line per attempt, UTF-8): `utc, url, site, clip_id, slug, game, other_name, status (ok | failed | skipped | rate_limited), file, bytes, sha256, upload_time, time_source (timestamp | upload_date | download), width, height, fps, format_id, error`. Errors are one line, with local paths removed.
 8. **Hints.** After the run, rewrite `hints.csv` from the log (`file,game,other_name`, one line per `ok` file with a game or Other), for `gfc-sort-clips --hints`.

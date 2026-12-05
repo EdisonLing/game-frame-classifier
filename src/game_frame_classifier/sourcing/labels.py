@@ -33,7 +33,7 @@ _HINTS = (
 )
 STEAM_APP_IDS = {"730": "CS2", "2357570": "Overwatch_2", "2767030": "Marvel_Rivals"}
 _STEAM_CLIP = re.compile(r"(?<![a-z0-9])clip_(\d+)_", re.I)
-# Medal-style mixed folder names: Title__YYYY-MM-DD__HH-MM-SS.ext
+# Timestamped mixed-folder names: Title__YYYY-MM-DD__HH-MM-SS.ext
 _TITLE_TIMESTAMP_V1 = re.compile(
     r"^(?P<title>.+?)__(?P<date>\d{4}-\d{2}-\d{2})__(?P<time>\d{2}-\d{2}-\d{2})$"
 )

@@ -1,4 +1,4 @@
-"""Parse contributor link lists and map Medal slugs to game labels."""
+"""Parse contributor link lists and map recognized slugs to game labels."""
 
 from __future__ import annotations
 
@@ -242,7 +242,7 @@ def game_for_slug(slug: str) -> tuple[str, str]:
 
 
 def name_prefix(game: str, other_name: str, slug: str) -> str:
-    """File-name prefix: Medal slug when present, else game / other / unlabelled."""
+    """Use a recognized slug as the file prefix, with a label fallback."""
     if slug:
         return slug
     if game == OTHER and other_name:

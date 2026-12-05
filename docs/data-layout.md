@@ -107,20 +107,20 @@ data/raw/
 ```text
 data/raw/
   League_of_Legends/
-    edison/
+    personal/
       ranked_01.mp4
     friend_alex/
       customs_01.mp4
   Overwatch_2/
-    edison/
+    personal/
       qp_01.mp4
   Marvel_Rivals/
-    edison/
+    personal/
       qp_02.mp4
     friend_alex/
       ranked_03.mp4
   Valorant/
-    edison/
+    personal/
       VALORANT_replay_....mp4
 ```
 
@@ -184,7 +184,7 @@ Batch runs can mirror game/source:
 ```text
 data/frames/
   League_of_Legends/
-    edison/
+    personal/
       ranked_01/
         ...
 ```

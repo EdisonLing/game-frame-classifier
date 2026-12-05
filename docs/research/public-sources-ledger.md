@@ -25,11 +25,11 @@ Source folder names must start with `public_` so `gfc-derive-frames` / `gfc-spli
 
 | Name | Why excluded |
 |---|---|
-| MineDojo YouTube DB | Metadata / links only — no shipped labelled frames |
+| MineDojo video metadata | Metadata / links only — no shipped labelled frames |
 | LoL-V2T | Captions/annotations only — raw video withheld |
 | OW2 killfeed-rows | Labelled crops of killfeed UI only — not full gameplay frames |
 | Overwatch / Rivals match stats (Kaggle/Zenodo) | Tables, not frames |
-| Tournament / Twitch / YouTube VODs without a dataset card | No creator-labelled still/video package |
+| Tournament and online broadcast recordings without a dataset card | No creator-labelled still/video package |
 | GamingDatasets 25hr pilot | Has video, but gated + card disclaims usable grant; not first prototype |
 
 ## Active attribution

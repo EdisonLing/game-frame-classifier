@@ -1,3 +1,3 @@
-"""Download Medal and YouTube clip links into data/incoming_clips/."""
+"""Download clips from supported sources into data/incoming_clips/."""
 
 __version__ = "1.3.0"

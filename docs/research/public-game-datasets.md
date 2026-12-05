@@ -21,7 +21,7 @@ A public download page or paper is **not** permission. Prefer official project p
 
 - **No `confirmed candidate`** was found for Minecraft, Overwatch 2 or Marvel Rivals that clears both dataset redistributor terms **and** publisher audiovisual rights for local ML training.
 - **Minecraft** has the strongest *research* shortlist: **MineRL** (treat as NC; GitHub CC BY-NC-SA 4.0 vs Zenodo MIT conflict), **OpenAI VPT contractor demos** (MIT code + explicit Mojang IP disclaimer), **BEDD/BASALT** (MIT claim), **PAWA** (CC BY-NC 4.0 + Usage Guidelines). None document systematic **shaders** or **Bedrock**; MineRL alone documents **texture-pack / resolution** variants.
-- **Gameplay Images** (proposal fallback) and **Gamed** (Valorant/CS2 fallback) are YouTube-derived stills with CC BY packaging — useful shape for experiments, **not** clean media rights. Gameplay Images also lacks clip IDs (leakage risk under D01/D02).
+- **Gameplay Images** (proposal fallback) and **Gamed** (Valorant/CS2 fallback) are stills derived from online videos with CC BY packaging — useful shape for experiments, **not** clean media rights. Gameplay Images also lacks clip IDs (leakage risk under D01/D02).
 - **Overwatch 2** and **Marvel Rivals:** **not found** as confirmed free frame corpora. HF/Roboflow/Ultralytics dumps exist; cards either disclaim publisher licenses, license annotations only, or assert packaging licenses without clearing Blizzard/NetEase/Marvel IP.
 - **Conservative fallback (operational, not clearance):** keep filling `data/raw/<Game>/<source>/` and contributor packs with self/friends captures; do not treat public VOD dumps as approved sources. Any later public acquisition needs an explicit terms note + date (per source-acquisition acceptance checks) and a user decision on D12.
 
@@ -37,8 +37,8 @@ A public download page or paper is **not** permission. Prefer official project p
 | OpenAI VPT contractor demos | [Video-Pre-Training](https://github.com/openai/Video-Pre-Training/), [OpenAI VPT](https://openai.com/index/vpt/) | `.mp4` + `.jsonl`; 720p windowed → 360p @ 20 Hz; large multi-version contractor set | Repo **MIT** + README: OpenAI **does not license Minecraft IP** | `research-only/non-commercial candidate` / rights cloudy on Mojang IP | Azure blob via official index JSON | Strong session identity; fixed capture look; Java modified client | Prefer official indexes over HF rehosts; separate `<source>` from MineRL |
 | BEDD / BASALT demos | [basalt-benchmark](https://github.com/minerllabs/basalt-benchmark), [arXiv:2312.02405](https://arxiv.org/html/2312.02405), [Zenodo eval](https://zenodo.org/records/8021960) | MP4 + JSONL; ~361 h demos / ~26M pairs; eval on Zenodo | Datasheet/Zenodo: **MIT** claim; Mojang overlay | `research-only/non-commercial candidate` | OpenAI host + Zenodo | Same visual family as MineRL/VPT | Overlap risk with VPT/MineRL ecosystem — provenance must stay separate |
 | PAWA | [HF YOUSIKI/pawa-dataset](https://huggingface.co/datasets/YOUSIKI/pawa-dataset) | POV 640×360 + panorama; TB-scale; Fabric + ReplayMod | **CC BY-NC 4.0** + Minecraft Usage Guidelines | `research-only/non-commercial candidate` | Gated HF | Session episodes; documented mod-loader stack | NC only; confirm version string before use |
-| Gameplay Images | [Kaggle](https://www.kaggle.com/datasets/aditmagotra/gameplay-images), HF mirror [Bingsu/Gameplay_Images](https://huggingface.co/datasets/Bingsu/Gameplay_Images) | 1k Minecraft PNGs @ 640×360 (of 10k / 10 games) | Packaging **CC BY 4.0**; frames from “famous gameplay videos on YouTube” | `unclear/not suitable` | Kaggle / HF | Class labels only; **no published clip IDs** → D01/D02 leakage risk | Do **not** treat as cleared Minecraft fallback; proposal name only |
-| MineDojo YouTube DB | [MineDojo](https://github.com/MineDojo/MineDojo), [Zenodo](https://doi.org/10.5281/zenodo.6693792) | Metadata/links for 730K+ videos (not shipped pixels) | **CC BY 4.0** on metadata product | `unclear/not suitable` as training media | Zenodo JSON | Video IDs exist; media = YouTube | Metadata OK for discovery; downloading YT for training fails the source rule unless rights are explicit |
+| Gameplay Images | [Kaggle](https://www.kaggle.com/datasets/aditmagotra/gameplay-images), HF mirror [Bingsu/Gameplay_Images](https://huggingface.co/datasets/Bingsu/Gameplay_Images) | 1k Minecraft PNGs @ 640×360 (of 10k / 10 games) | Packaging **CC BY 4.0**; frames from popular gameplay videos | `unclear/not suitable` | Kaggle / HF | Class labels only; **no published clip IDs** → D01/D02 leakage risk | Do **not** treat as cleared Minecraft fallback; proposal name only |
+| MineDojo video metadata | [MineDojo](https://github.com/MineDojo/MineDojo), [Zenodo](https://doi.org/10.5281/zenodo.6693792) | Metadata/links for 730K+ videos (not shipped pixels) | **CC BY 4.0** on metadata product | `unclear/not suitable` as training media | Zenodo JSON | Video IDs exist; media is hosted by a third party | Metadata OK for discovery; training on the underlying footage requires explicit rights |
 
 ### Overwatch 2
 
@@ -49,7 +49,7 @@ A public download page or paper is **not** permission. Prefer official project p
 | GamingDatasets 25hr pilot | [HF GamingDatasets/25hr…](https://huggingface.co/datasets/GamingDatasets/25hr-gameplay-with-actions) | OW2 ~2 h @ 1080p30 + actions among 18 games | `other`; card: owns recordings, **no publisher license** | `unclear/not suitable` | Gated HF | Session-like recordings | Explicitly unsuitable as “free publisher-cleared” data |
 | OW2 killfeed crops | [HF tnguyen2002/overwatch2-killfeed-rows](https://huggingface.co/datasets/tnguyen2002/overwatch2-killfeed-rows) | 453 killfeed-band crops | CC BY 4.0 on **annotations**; Blizzard art not licensed | `unclear/not suitable` | Public HF | Killfeed-only — poor full-frame identity | Skip |
 | Roboflow / Ultralytics OW2 OD sets | e.g. [Roboflow OW2 character detection](https://universe.roboflow.com/appliedrobotics-uihpz/overwatch-2-character-detection) | Still dumps (thousands–100k+ images) | “Open Source Dataset” style cards; no Blizzard grant found | `unclear/not suitable` | Platform download | Shuffled stills / OD labels; weak session splits | Skip as training source |
-| EgoEsportsQA (OW2 among titles) | [arXiv:2604.12320](https://arxiv.org/abs/2604.12320) | QA over ~7.5 h clips (CS2/Valorant/OW2) | Authors: YT CC + NC research claim; public clip dump URL not found | `unclear/not suitable` / needs confirmation | Paper only (clips not located) | Clip-level possible if released | Watch for release; not usable now |
+| EgoEsportsQA (OW2 among titles) | [arXiv:2604.12320](https://arxiv.org/abs/2604.12320) | QA over ~7.5 h clips (CS2/Valorant/OW2) | Authors: Creative Commons source footage and non-commercial research claim; public clip dump URL not found | `unclear/not suitable` / needs confirmation | Paper only (clips not located) | Clip-level possible if released | Watch for release; not usable now |
 
 **Publisher note (not a dataset grant):** [Blizzard EULA](https://blizzard.com/eula) asserts ownership of recordings/replays; [Video Policy](https://www.blizzard.com/en-us/legal/2068564f-f427-4c1c-8664-c107c90b34d5/blizzard-video-policy) allows limited non-commercial community video — **not** an ML dataset license. StarCraft II’s AI/ML license is a **different product**, not OW2 clearance.
 
@@ -60,7 +60,7 @@ A public download page or paper is **not** permission. Prefer official project p
 | *(none confirmed)* | — | — | — | `not found` | — | — | No free confirmed Rivals frame corpus |
 | MARVELRIVALSYOLO | [HF Chappieut/MARVELRIVALSYOLO](https://huggingface.co/datasets/Chappieut/MARVELRIVALSYOLO) | ~2051 replay-viewer screenshots (~5.7 GB) | HF tag **Apache-2.0** (packaging); no NetEase/Marvel grant quoted | `unclear/not suitable` | Public HF | Stills; no session IDs | Skip |
 | Luel gaming samples | [HF Luel-ai/luel-gaming-samples](https://huggingface.co/datasets/Luel-ai/luel-gaming-samples) | Few Rivals clips | `luel-internal` — not for redistribution | `unclear/not suitable` | Restricted | Tiny | Skip |
-| Tournament / Twitch / YouTube VODs | e.g. [Ignite rules PDF](https://www.marvelrivals.com/Marvel_Rivals_Ignite_2026_Rules_Preseason_%26_Stage1_2026.3.13_V1.0.pdf) | Broadcast footage | Rights granted **to** NetEase/partners, not to third-party trainers | `unclear/not suitable` | Platforms | Would need per-VOD rights | Do not treat as free dataset |
+| Tournament and online broadcast recordings | e.g. [Ignite rules PDF](https://www.marvelrivals.com/Marvel_Rivals_Ignite_2026_Rules_Preseason_%26_Stage1_2026.3.13_V1.0.pdf) | Broadcast footage | Rights granted **to** NetEase/partners, not to third-party trainers | `unclear/not suitable` | Platforms | Would need per-VOD rights | Do not treat as free dataset |
 
 **Publisher note:** [NetEase Games Terms](https://protocol.unisdk.easebar.com/release/latest_v557.html) — personal/internal license; restrict derivative works / commercial use. Region-specific client EULA equivalence **needs confirmation**.
 
@@ -68,8 +68,8 @@ A public download page or paper is **not** permission. Prefer official project p
 
 | Name | Games of the six | Stated terms | Rights confidence | Notes |
 |---|---|---|---|---|
-| Gamed ([HF ybashir/…](https://huggingface.co/datasets/ybashir/gamed-game-classification-dataset)) | Valorant, CS2 | CC BY 4.0 on derived frames; publishers retain footage | `unclear/not suitable` as cleared media; shape is useful | Preserves `video_id` (split on video, not frame); YouTube-sourced |
-| Gameplay Images | Minecraft only | CC BY 4.0 packaging; YouTube-sourced | `unclear/not suitable` | See Minecraft table |
+| Gamed ([HF ybashir/…](https://huggingface.co/datasets/ybashir/gamed-game-classification-dataset)) | Valorant, CS2 | CC BY 4.0 on derived frames; publishers retain footage | `unclear/not suitable` as cleared media; shape is useful | Preserves `video_id` (split on video, not frame); derived from online videos |
+| Gameplay Images | Minecraft only | CC BY 4.0 packaging; derived from online videos | `unclear/not suitable` | See Minecraft table |
 
 ---
 
@@ -99,8 +99,8 @@ Research recommendation only — **does not approve a source** or close D12.
 
 1. **Continue personal + contributor captures** for Overwatch 2 and Marvel Rivals (and Minecraft if local clips appear). Keep `data/raw/<Game>/<source>/` and Frame Export Kit provenance (D19, D26). Cap/reporting per D33.
 2. **If Minecraft public volume is needed later:** shortlist **MineRL** (resolve CC BY-NC-SA vs Zenodo MIT in writing) then **VPT contractor** (official Azure indexes only), each as its own `<source>`, session/clip splits only. Confirm Mojang Usage Guidelines fit for *local NC research* with the user before any download.
-3. **Do not** acquire Gameplay Images, Gamed, Roboflow/Ultralytics dumps, MARVELRIVALSYOLO, or YouTube/Twitch/esports VODs as “free” training sets under current evidence.
-4. **Optional discovery only:** MineDojo YouTube **metadata** to find channels — still requires per-video rights before any extract.
+3. **Do not** acquire Gameplay Images, Gamed, Roboflow/Ultralytics dumps, MARVELRIVALSYOLO, or online broadcasts or esports recordings as “free” training sets under current evidence.
+4. **Optional discovery only:** MineDojo video **metadata** to find channels — still requires per-video rights before any extract.
 
 ### Conservative fallback (no confirmed free set)
 
@@ -142,9 +142,9 @@ Operational tip from source-acquisition / D12 (not a rights clearance): prioriti
 | 2026-11-18 | [openai/Video-Pre-Training](https://github.com/openai/Video-Pre-Training/) | VPT MIT + Mojang IP disclaimer; 720p→360p capture |
 | 2026-11-18 | [BEDD / BASALT](https://arxiv.org/html/2312.02405), [Zenodo 8021960](https://zenodo.org/records/8021960) | MIT claim; demo scale |
 | 2026-11-18 | [PAWA HF](https://huggingface.co/datasets/YOUSIKI/pawa-dataset) | CC BY-NC 4.0 + Usage Guidelines |
-| 2026-11-18 | [Kaggle Gameplay Images](https://www.kaggle.com/datasets/aditmagotra/gameplay-images), [HF mirror](https://huggingface.co/datasets/Bingsu/Gameplay_Images) | CC BY packaging; YouTube provenance; 1k Minecraft |
+| 2026-11-18 | [Kaggle Gameplay Images](https://www.kaggle.com/datasets/aditmagotra/gameplay-images), [HF mirror](https://huggingface.co/datasets/Bingsu/Gameplay_Images) | CC BY packaging; source footage from online videos; 1k Minecraft |
 | 2026-11-18 | [MineDojo](https://github.com/MineDojo/MineDojo), [Zenodo 6693792](https://doi.org/10.5281/zenodo.6693792) | YT DB = metadata under CC BY 4.0 |
-| 2026-11-18 | [Gamed HF](https://huggingface.co/datasets/ybashir/gamed-game-classification-dataset) | Valorant/CS2 YouTube frames; CC BY + publisher residual; `video_id` |
+| 2026-11-18 | [Gamed HF](https://huggingface.co/datasets/ybashir/gamed-game-classification-dataset) | Valorant/CS2 frames from online videos; CC BY + publisher residual; `video_id` |
 | 2026-11-18 | [Game-Intention HF](https://huggingface.co/datasets/GameIntention/Game-Intention) | OW subset; CC BY-NC packaging |
 | 2026-11-18 | [GamingDatasets 25hr](https://huggingface.co/datasets/GamingDatasets/25hr-gameplay-with-actions) | Explicitly no publisher license |
 | 2026-11-18 | [OW2 killfeed HF](https://huggingface.co/datasets/tnguyen2002/overwatch2-killfeed-rows) | Annotation CC BY ≠ media clearance |

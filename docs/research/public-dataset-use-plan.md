@@ -21,10 +21,10 @@ Draft justification and operational plan for using creator-licensed public gamep
 **Limits we accept in the draft.**
 
 - NC licenses (**MineRL** as BY-NC-SA, **PAWA**, **Game-Intention**) are fine for non-commercial research; they must be **removed before any monetization**.
-- YouTube-derived packs (**Gameplay Images**, **Gamed**) are last-resort / thin probes: creator CC BY on packaging, weak provenance, leakage risk if frames are shuffled.
+- Packs derived from online videos (**Gameplay Images**, **Gamed**) are last-resort / thin probes: creator CC BY on packaging, weak provenance, leakage risk if frames are shuffled.
 - Public data does **not** replace personal/friends captures for OW2 / Marvel Rivals volume or for in-the-wild Minecraft (shaders, packs, Bedrock).
 
-**What we will not do under this draft.** Scrape Twitch/YouTube/esports without a dataset license; mix several public dumps into one `<source>` folder; redistribute third-party gameplay media in the repo or a public model card beyond required attribution text.
+**What we will not do under this draft.** Scrape online videos or esports broadcasts without a dataset license; mix several public dumps into one `<source>` folder; redistribute third-party gameplay media in the repo or a public model card beyond required attribution text.
 
 ---
 
@@ -35,7 +35,7 @@ Rank is **freest → most constrained** for *this* local educational use. “Fre
 | Rank | Tier | Meaning | Datasets |
 |---:|---|---|---|
 | 1 | **Permissive research media** | MIT (or equivalent) on the released demos; keep copyright notice; no NC clause from the dataset authors | **BEDD / BASALT** demos; **OpenAI VPT** contractor demos (MIT + Mojang disclaimer on the card) |
-| 2 | **Attribution-only (CC BY)** | Free to use if you attribute; commercial use of the *packaging* is often allowed under CC BY, but YouTube/game residual rights remain messy — treat as OK for non-commercial use, monetize-only-after-review or drop | **Gameplay Images** (Minecraft stills); **Gamed** (Valorant/CS2) |
+| 2 | **Attribution-only (CC BY)** | Free to use if you attribute; commercial use of the *packaging* is often allowed under CC BY, but underlying footage and game rights remain messy — treat as OK for non-commercial use, monetize-only-after-review or drop | **Gameplay Images** (Minecraft stills); **Gamed** (Valorant/CS2) |
 | 3 | **Non-commercial / share-alike** | Explicitly OK for personal non-commercial use; **must drop before monetization**; ShareAlike may affect how derivatives are shared | **MineRL** (treat as **CC BY-NC-SA 4.0** despite Zenodo MIT label — confirm before download); **PAWA** (CC BY-NC 4.0); **Game-Intention** OW subset (CC BY-NC 4.0) |
 | 4 | **Last-resort stills** | Uploader-tagged free packaging on labelled screenshots | **MARVELRIVALSYOLO** (Apache-2.0 tag) |
 
@@ -68,7 +68,7 @@ Common steps for every public source:
 | `public_bedd_basalt` | Minecraft | 1 | Zenodo/OpenAI links from BEDD paper; confirm MIT datasheet text still present | Trajectory/session identity; separate from VPT folder even if visually similar | MIT notice + BEDD/BASALT citation | Optional |
 | `public_minerl` | Minecraft | 3 | **Resolve** GitHub BY-NC-SA vs Zenodo MIT in writing (or treat as NC-SA); copy LICENSE into ledger | Contiguous demos as clips; optional texture variant as metadata, not a second game | CC BY-NC-SA attribution + share-alike if you redistribute adaptations (we will not redistribute media) | **Yes — required** |
 | `public_pawa` | Minecraft | 3 | Accept HF gate; confirm CC BY-NC + Usage Guidelines on card | Episodes as clips; watch size (TB-scale) | CC BY-NC attribution | **Yes — required** |
-| `public_gameplay_images` | Minecraft | 2 | Kaggle canonical; avoid relying on HF mirror alone; accept no official clip IDs | **Fabricate clip groups** from filename/order or one synthetic clip per N frames so splits are not frame-shuffled; label limitation in ledger | CC BY 4.0 + credit Adit Magotra / Kaggle dataset | Strongly drop before monetize (YouTube provenance) |
+| `public_gameplay_images` | Minecraft | 2 | Kaggle canonical; avoid relying on HF mirror alone; accept no official clip IDs | **Fabricate clip groups** from filename/order or one synthetic clip per N frames so splits are not frame-shuffled; label limitation in ledger | CC BY 4.0 + credit Adit Magotra / Kaggle dataset | Strongly drop before monetize (underlying footage rights) |
 | `public_gamed` | Valorant, CS2 | 2 | HF card; use `video_id` for splits; ignore authors’ leaky frame split | One source id, or `public_gamed_valorant` / `public_gamed_cs2` if you want per-game folders | CC BY 4.0 + credit dataset card; note Valve/Riot residual | Strongly drop before monetize |
 | `public_game_intention_ow` | Overwatch_2 | 3 | Read full card; confirm NC; sample HUD coverage | Preserve video/clip ids if present | CC BY-NC attribution | **Yes — required** |
 | `public_marvelrivals_yolo` | Marvel_Rivals | 4 | Record Apache tag + that these are replay screenshots | Stills → treat each file or small groups as clips; weak session story | Apache-2.0 NOTICE if required by the tag | Drop before monetize (thin rights story) |

@@ -1,4 +1,4 @@
-"""List a YouTube channel's videos into a links file (no download)."""
+"""List uploads for a supported source and write their links."""
 
 from __future__ import annotations
 

@@ -65,7 +65,7 @@ python -m game_frame_classifier.clip_catalog data/raw -o data/manifests
 | Kind | Cases |
 |---|---|
 | **Unit** | Valid game labels accepted; unknown label rejected; `clip_id` stable; empty folder → empty manifest; loose/non-video ignored |
-| **System** | Temp dir with ffmpeg synthetic clip under `Valorant/edison/` → row count/fields match; re-run same ids; unreadable file → clear error |
+| **System** | Temp dir with ffmpeg synthetic clip under `Valorant/personal/` → row count/fields match; re-run same ids; unreadable file → clear error |
 | **Manual** | Once: point at a real personal-clip folder; spot-check a few rows |
 
 **How to run:** `pytest tests/unit/test_clip_catalog.py tests/system/test_clip_catalog.py`

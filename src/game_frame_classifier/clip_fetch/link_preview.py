@@ -1,4 +1,4 @@
-"""Review explicit YouTube video links and playlists without sampling the uploader."""
+"""Review explicit video and playlist links without sampling the uploader."""
 
 from __future__ import annotations
 

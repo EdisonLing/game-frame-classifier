@@ -19,7 +19,7 @@ CONTENT_TYPE_COLUMNS = ("file", "content_type", "content_type_origin")
 
 
 def accept_hints(session_dir: Path, clips: list[Clip]) -> int:
-    """Label every undecided clip whose game came from a hints file (the Medal game tag).
+    """Label every undecided clip with a game label from the hints file.
 
     Clips with a problem, an Other suggestion without a content name, or a lasting
     decision already are left alone. Also records the hint's content type when present.

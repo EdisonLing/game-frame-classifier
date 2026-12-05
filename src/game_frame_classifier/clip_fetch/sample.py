@@ -162,7 +162,7 @@ def weighted_order(weights: Sequence[float], seed: int) -> list[int]:
 
 
 def is_channel_url(url: str) -> bool:
-    """True for YouTube channel URLs; false for watch / playlist / search / youtu.be."""
+    """Check whether a URL identifies a supported uploader listing."""
     try:
         parsed = urlparse(url.strip())
     except ValueError:
