@@ -80,6 +80,7 @@ dialog label { display: block; margin: 12px 0; }
 <script>
 const byId = id => document.getElementById(id);
 const dialog = byId("decision");
+const form = byId("edit");
 const label = byId("class");
 const controls = ["keep", "relabel", "exclude", "skip", "undo"];
 let state, busy = false, context = false, dialogAction;
@@ -179,10 +180,16 @@ function openDecision(action) {
 }
 label.onchange = otherField;
 byId("cancel").onclick = () => dialog.close();
-byId("edit").onsubmit = event => {
+form.onsubmit = event => {
   event.preventDefault();
   edit(dialogAction, {game: label.value, detail: dialogAction === "relabel" ? byId("name").value : byId("reason").value});
 };
+dialog.addEventListener("keydown", event => {
+  if (dialogAction !== "relabel" || event.key !== "Enter" || event.isComposing
+      || (event.target !== label && event.target !== byId("name"))) return;
+  event.preventDefault();
+  if (!event.repeat && !busy) form.requestSubmit();
+});
 for (const id of controls) {
   byId(id).onclick = () => id === "relabel" || id === "exclude" ? openDecision(id) : edit(id);
 }
