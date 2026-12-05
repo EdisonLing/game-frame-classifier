@@ -39,7 +39,7 @@ Rank is **freest → most constrained** for *this* local educational use. “Fre
 | 3 | **Non-commercial / share-alike** | Explicitly OK for personal non-commercial use; **must drop before monetization**; ShareAlike may affect how derivatives are shared | **MineRL** (treat as **CC BY-NC-SA 4.0** despite Zenodo MIT label — confirm before download); **PAWA** (CC BY-NC 4.0); **Game-Intention** OW subset (CC BY-NC 4.0) |
 | 4 | **Last-resort stills** | Uploader-tagged free packaging on labelled screenshots | **MARVELRIVALSYOLO** (Apache-2.0 tag) |
 
-Dropped by the labelled-media filter: MineDojo YT metadata, LoL-V2T annotations-only, OW2 killfeed crops, match-stat tables, ungated VOD scrapes. See the ledger.
+Dropped by the labelled-media filter: MineDojo video metadata, LoL-V2T annotations-only, OW2 killfeed crops, match-stat tables, ungated VOD scrapes. See the ledger.
 
 **Suggested prototype order**
 

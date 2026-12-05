@@ -75,13 +75,13 @@ A public download page or paper is **not** permission. Prefer official project p
 
 ## Minecraft visual-variation matrix
 
-| Axis | MineRL | VPT contractor / BEDD | PAWA | Gameplay Images | MineDojo YT metadata |
+| Axis | MineRL | VPT contractor / BEDD | PAWA | Gameplay Images | MineDojo video metadata |
 |---|---|---|---|---|---|
 | Texture / resource packs | **Documented / controllable:** default vs simplified (`texture_pack` 0\|1) | Absent / unknown (vanilla-looking) | Unknown (ReplayMod re-render possible) | Unknown | Varied in wild (undocumented) |
 | Mods / modpacks | Absent as diversity axis | Modified logging client, not content packs | **Documented:** Fabric + ReplayMod | Unknown | Varied / undocumented |
 | Shaders | Absent / unknown | Absent / unknown | Absent / unknown | Unknown | Unknown |
 | Version / edition | Java **1.11.2** / **1.16.5**; Bedrock absent | Java modified client; Bedrock absent | Fabric (Java); exact MC version needs confirmation | Unknown | Varied / unknown |
-| UI / HUD | Present in POV; GUI state annotated | Likely present (windowed human play) | POV UI + world panorama | Unknown (YT overlays possible) | Varied |
+| UI / HUD | Present in POV; GUI state annotated | Likely present (windowed human play) | POV UI + world panorama | Unknown (source overlays possible) | Varied |
 | Viewpoint | First-person; platform claims re-render options | First-person screen capture | POV + equirectangular | Assumed POV stills | Varied |
 | Graphics settings | Resolution + texture variants released | Fixed 720p→360p @ 20 Hz | Fixed release resolutions | Fixed 640×360 | Source-dependent |
 
@@ -143,7 +143,7 @@ Operational tip from source-acquisition / D12 (not a rights clearance): prioriti
 | 2026-11-18 | [BEDD / BASALT](https://arxiv.org/html/2312.02405), [Zenodo 8021960](https://zenodo.org/records/8021960) | MIT claim; demo scale |
 | 2026-11-18 | [PAWA HF](https://huggingface.co/datasets/YOUSIKI/pawa-dataset) | CC BY-NC 4.0 + Usage Guidelines |
 | 2026-11-18 | [Kaggle Gameplay Images](https://www.kaggle.com/datasets/aditmagotra/gameplay-images), [HF mirror](https://huggingface.co/datasets/Bingsu/Gameplay_Images) | CC BY packaging; source footage from online videos; 1k Minecraft |
-| 2026-11-18 | [MineDojo](https://github.com/MineDojo/MineDojo), [Zenodo 6693792](https://doi.org/10.5281/zenodo.6693792) | YT DB = metadata under CC BY 4.0 |
+| 2026-11-18 | [MineDojo](https://github.com/MineDojo/MineDojo), [Zenodo 6693792](https://doi.org/10.5281/zenodo.6693792) | Video metadata under CC BY 4.0 |
 | 2026-11-18 | [Gamed HF](https://huggingface.co/datasets/ybashir/gamed-game-classification-dataset) | Valorant/CS2 frames from online videos; CC BY + publisher residual; `video_id` |
 | 2026-11-18 | [Game-Intention HF](https://huggingface.co/datasets/GameIntention/Game-Intention) | OW subset; CC BY-NC packaging |
 | 2026-11-18 | [GamingDatasets 25hr](https://huggingface.co/datasets/GamingDatasets/25hr-gameplay-with-actions) | Explicitly no publisher license |
