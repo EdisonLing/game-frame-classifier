@@ -175,6 +175,7 @@ function openDecision(action) {
   byId("dialog-message").textContent = "";
   label.replaceChildren(...Object.entries(state.names).filter(([game]) => game !== state.item.game)
     .map(([game, name]) => new Option(name, game)));
+  if (relabel && state.item.game !== "Other") label.value = "Other";
   otherField();
   dialog.showModal();
 }
