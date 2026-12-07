@@ -186,8 +186,10 @@ form.onsubmit = event => {
   edit(dialogAction, {game: label.value, detail: dialogAction === "relabel" ? byId("name").value : byId("reason").value});
 };
 dialog.addEventListener("keydown", event => {
-  if (dialogAction !== "relabel" || event.key !== "Enter" || event.isComposing
-      || (event.target !== label && event.target !== byId("name"))) return;
+  const fromDecisionField = dialogAction === "exclude"
+    ? event.target === byId("reason")
+    : event.target === label || event.target === byId("name");
+  if (event.key !== "Enter" || event.isComposing || !fromDecisionField) return;
   event.preventDefault();
   if (!event.repeat && !busy) form.requestSubmit();
 });

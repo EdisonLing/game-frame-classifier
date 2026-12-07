@@ -37,7 +37,8 @@ Exclude (`X`), Skip (`S`) and Undo (`U`) work with the keyboard. Skip leaves
 the slot undecided. Review each affected slot before changing its label.
 Relabel defaults to Other for frames with a game label. The Other name
 defaults to `cutaway` and can be edited before saving. Press Enter from
-the label or name field to save a relabel.
+the label or name field to save a relabel, or from the reason field to
+save an exclusion.
 
 A cleaner model might find more label errors in the next round. Measure that
 separately from classification accuracy. Compare the original and retrained
