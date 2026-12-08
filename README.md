@@ -34,6 +34,18 @@ flowchart LR
 
 This is **not** a video sequence model. For clip auto-tagging or “% time per game” on a VOD, I sample frames, run this same classifier on each, then aggregate (unknown does not count as a game).
 
+## Results
+
+The seven-class CNN and the RGB-histogram logistic regression baseline were evaluated on the same frozen test frames. Model selection used validation. The source test contains only source groups absent from training.
+
+| Test split | Frames | CNN accuracy | CNN macro-F1 | Baseline accuracy | Baseline macro-F1 |
+|---|---:|---:|---:|---:|---:|
+| Held-out sessions | 7,695 | 97.36% | 97.47% | 49.02% | 42.92% |
+| Held-out sources | 5,332 | 93.27% | 90.90% | 51.05% | 44.44% |
+| **Combined** | 13,027 | 95.69% | 95.22% | 49.85% | 45.79% |
+
+Across both tests, CNN accuracy was 97.69% on frames from sources seen in training and 94.67% on frames from sources absent from training.
+
 ## Pipeline
 
 How I turn raw clips into train/eval data (and eventually train the model above). Clips are the source of truth; frames are derived.
