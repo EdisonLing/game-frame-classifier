@@ -8,15 +8,21 @@ Menus and HUD stay in the data (they are still gameplay). Non-game junk (lobby, 
 
 The December 8, 2026 benchmark contains 57,497 assigned frames across seven classes.
 
-| Split | Frames |
+| Metric | Amount |
 |---|---:|
-| Training | 35,046 |
-| Validation | 9,424 |
-| Held-out sessions | 7,695 |
-| Held-out sources | 5,332 |
-| **Total** | **57,497** |
+| Video clips represented | 1,069 |
+| Video footage represented | 9,189.3 minutes (153.2 hours) |
+| Frame samples before image cleaning | 111,219 |
+| Frame samples kept after image cleaning | 83,790 |
+| Training frames | 35,046 |
+| Validation frames | 9,424 |
+| Session-test frames | 7,695 |
+| Source-test frames | 5,332 |
+| **Total assigned frames** | **57,497** |
 
-The November 22, 2026 processing batch covered 1,010 video clips and 7,653.5 minutes of footage. Those figures describe the earlier processing batch.
+Footage totals use the full duration of each video represented in the benchmark.
+Sample counts cover all inputs. The split counts reflect review and assignment after
+image cleaning.
 
 ## The trained model
 
@@ -151,15 +157,17 @@ Other titles get the same two-column treatment when I add clips for them.
 
 ## Appendix: Dataset by class
 
-| Class | Train | Validation | Session test | Source test | Total frames | Source groups |
-|---|---:|---:|---:|---:|---:|---:|
-| Valorant | 8,542 | 598 | 537 | 324 | 10,001 | 52 |
-| League of Legends | 3,374 | 1,633 | 1,664 | 722 | 7,393 | 10 |
-| CS2 | 1,781 | 331 | 339 | 2,119 | 4,570 | 14 |
-| Minecraft | 3,810 | 1,943 | 1,105 | 1,300 | 8,158 | 14 |
-| Overwatch 2 | 3,284 | 2,067 | 2,033 | 239 | 7,623 | 23 |
-| Marvel Rivals | 10,727 | 1,106 | 877 | 343 | 13,053 | 52 |
-| Other | 3,528 | 1,746 | 1,140 | 285 | 6,699 | 79 |
-| **Total** | **35,046** | **9,424** | **7,695** | **5,332** | **57,497** | **166** |
+| Class | Video clips | Video minutes | Train | Validation | Session test | Source test | Total frames | Source groups |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Valorant | 323 | 1,349.5 | 8,542 | 598 | 537 | 324 | 10,001 | 52 |
+| League of Legends | 204 | 1,302.5 | 3,374 | 1,633 | 1,664 | 722 | 7,393 | 10 |
+| CS2 | 146 | 1,156.9 | 1,781 | 331 | 339 | 2,119 | 4,570 | 14 |
+| Minecraft | 69 | 1,407.1 | 3,810 | 1,943 | 1,105 | 1,300 | 8,158 | 14 |
+| Overwatch 2 | 117 | 1,282.5 | 3,284 | 2,067 | 2,033 | 239 | 7,623 | 23 |
+| Marvel Rivals | 67 | 1,345.5 | 10,727 | 1,106 | 877 | 343 | 13,053 | 52 |
+| Other | 143 | 1,345.3 | 3,528 | 1,746 | 1,140 | 285 | 6,699 | 79 |
+| **Total** | **1,069** | **9,189.3** | **35,046** | **9,424** | **7,695** | **5,332** | **57,497** | **166** |
 
-A source group can contribute to more than one class. The total counts each group once.
+Video counts use the class recorded for each clip. Frame and source-group counts follow
+the assigned frame labels. A source group can contribute to more than one class.
+The total counts each source group once.
