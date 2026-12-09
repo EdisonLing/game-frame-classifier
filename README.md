@@ -6,14 +6,17 @@ Menus and HUD stay in the data (they are still gameplay). Non-game junk (lobby, 
 
 ## Dataset at a glance
 
-| Metric | Amount |
-|---|---:|
-| Video clips processed | 1,010 |
-| Video footage processed | 7,653.5 minutes (127.6 hours) |
-| Frame samples before cleaning | 92,776 |
-| Frame samples kept after cleaning | 67,980 |
+The December 8, 2026 benchmark contains 57,497 assigned frames across seven classes.
 
-These counts come from the November 22, 2026 dataset build.
+| Split | Frames |
+|---|---:|
+| Training | 35,046 |
+| Validation | 9,424 |
+| Held-out sessions | 7,695 |
+| Held-out sources | 5,332 |
+| **Total** | **57,497** |
+
+The November 22, 2026 processing batch covered 1,010 video clips and 7,653.5 minutes of footage. Those figures describe the earlier processing batch.
 
 ## The trained model
 
@@ -148,15 +151,15 @@ Other titles get the same two-column treatment when I add clips for them.
 
 ## Appendix: Dataset by class
 
-| Class | Video clips | Video minutes | Frame samples kept | Source labels |
-|---|---:|---:|---:|---:|
-| Valorant | 269 | 373.6 | 4,005 | 12 |
-| League of Legends | 207 | 1,303.1 | 11,778 | 9 |
-| CS2 | 128 | 581.3 | 4,842 | 10 |
-| Minecraft | 69 | 1,407.1 | 11,081 | 14 |
-| Overwatch 2 | 117 | 1,282.5 | 13,663 | 23 |
-| Marvel Rivals | 67 | 1,345.5 | 14,521 | 52 |
-| Other | 153 | 1,360.4 | 8,090 | 22 |
-| **Total** | **1,010** | **7,653.5** | **67,980** | **123** |
+| Class | Train | Validation | Session test | Source test | Total frames | Source groups |
+|---|---:|---:|---:|---:|---:|---:|
+| Valorant | 8,542 | 598 | 537 | 324 | 10,001 | 52 |
+| League of Legends | 3,374 | 1,633 | 1,664 | 722 | 7,393 | 10 |
+| CS2 | 1,781 | 331 | 339 | 2,119 | 4,570 | 14 |
+| Minecraft | 3,810 | 1,943 | 1,105 | 1,300 | 8,158 | 14 |
+| Overwatch 2 | 3,284 | 2,067 | 2,033 | 239 | 7,623 | 23 |
+| Marvel Rivals | 10,727 | 1,106 | 877 | 343 | 13,053 | 52 |
+| Other | 3,528 | 1,746 | 1,140 | 285 | 6,699 | 79 |
+| **Total** | **35,046** | **9,424** | **7,695** | **5,332** | **57,497** | **166** |
 
-Video counts and durations cover recordings. Frame and source label counts also include standalone screenshots. A source label identifies a group of recordings or images and can cover more than one class. The total counts each label once across the dataset.
+A source group can contribute to more than one class. The total counts each group once.
