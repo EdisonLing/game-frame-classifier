@@ -15,7 +15,7 @@ $visionDir = python -c "import pathlib, torchvision; print(pathlib.Path(torchvis
 if ($LASTEXITCODE -ne 0) { throw "Cannot locate torchvision." }
 $visionBinary = Join-Path $visionDir "_C_stable.pyd"
 if (-not (Test-Path -LiteralPath $visionBinary)) { throw "Missing torchvision native extension: $visionBinary" }
-python -m PyInstaller --onedir --windowed --name GameFrameDemo --paths src --distpath $Output --add-binary "${visionBinary};torchvision" packaging/demo/launcher.py
+python -m PyInstaller --onedir --windowed --name GameFrameDemo --paths src --distpath $Output --workpath (Join-Path $Output "build-work") --add-binary "${visionBinary};torchvision" packaging/demo/launcher.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed." }
 if ($Baseline) {
     python scripts/stage_demo_models.py --destination $destination --cnn $Cnn --baseline $Baseline
