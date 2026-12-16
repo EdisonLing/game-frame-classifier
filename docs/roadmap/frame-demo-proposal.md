@@ -13,6 +13,7 @@ The question for each pause is “Which game did each model favour, and how much
 | [Player requirements](tools/frame-demo.md) | Inputs, frame identity, correctness, failure handling and release checks |
 | [Screen specification](tools/frame-demo-ui.md) | Setup, player, probability grid, recording mode, layout and keyboard behaviour |
 | [Build sequence](tools/frame-demo-build.md) | Package layout, data contracts, worker lifecycle, playback algorithm and test fixtures |
+| [Portable Windows build](tools/frame-demo-build.md#7-portable-windows-build) | Offline distribution, replaceable models and clean-machine tests |
 
 ## Recording sequence
 

@@ -8,7 +8,7 @@ Implement a local **Python + PySide6 Qt Widgets** player. Read this page for req
 
 ## Presenter workflow
 
-1. Launch `gfc-demo` and select a local video, a CNN run folder and optionally a baseline run folder. Show the run names, selected device and first frame. Offer Auto and CPU. Use the existing device resolver for Auto and show the effective device.
+1. Launch `gfc-demo` from source or `GameFrameDemo.exe` from the [portable Windows folder](frame-demo-build.md#7-portable-windows-build) and select a local video, a CNN run folder and optionally a baseline run folder. Show the run names, selected device and first frame. Offer Auto and CPU in development. The portable build uses CPU only. Use the existing device resolver for Auto and show the effective device.
 2. Select a whole-video label, load a range CSV or explicitly choose Unlabelled. Show the source of the ground truth. Enable Analyse after validation.
 3. Show decoded frame count, elapsed time, throughput and Cancel. Use an indeterminate progress bar when duration is unknown. Open playback paused on frame 0 after a successful analysis.
 4. Press Space to play or pause, Left/Right to pause and step one frame, or drag the timeline to inspect a frame. Offer 0.25×, 0.5× and 1× speeds, full screen, Next CNN error and Next disagreement. Stop at the last frame. Replay starts at zero.
@@ -55,7 +55,7 @@ Cancel releases the worker, decoder and partial session. Report an empty stream,
 
 ## Acceptance tests
 
-- The [six implementation checks](frame-demo-build.md) pass. Complete the [visual checks](frame-demo-ui.md#visual-checks) with the longest class name and both baseline settings. Verify F11 keeps all numeric scores readable while hiding filenames and controls. A viewer can identify the true class, both winners and both scores for the true class from one paused frame.
+- The [seven implementation stages and release checks](frame-demo-build.md) pass. Complete the [visual checks](frame-demo-ui.md#visual-checks) with the longest class name and both baseline settings. Verify F11 keeps all numeric scores readable while hiding filenames and controls. A viewer can identify the true class, both winners and both scores for the true class from one paused frame.
 
 - Compare a 35-frame numbered fixture against an independent decoded frame count. Inspect frames 0, 15, 16 and 34, seek in both directions and replay. Include repeated pictures, reordered encoded frames and variable timestamps. Verify the displayed number and both prediction rows always agree.
 - Compare both adapters on identical lossless RGB inputs against manifest evaluation. Require equal top classes and probabilities within 1e-5 absolute on CPU. Test six and seven classes, permuted baseline columns, mismatched runs and CNN alone.
