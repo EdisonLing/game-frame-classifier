@@ -12,7 +12,7 @@ from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton,
-    QSlider, QStackedWidget, QVBoxLayout, QWidget,
+    QSlider, QStackedWidget, QStyle, QStyleOptionSlider, QVBoxLayout, QWidget,
 )
 
 from game_frame_classifier.sourcing.labels import DISPLAY_NAMES
@@ -28,6 +28,42 @@ def format_score(value):
     if 0.9995 < value < 1:
         return ">99.9%"
     return f"{value:.1%}"
+
+
+class TimelineSlider(QSlider):
+    """Seek directly to a clicked position on the timeline."""
+
+    def wheelEvent(self, event):
+        steps = event.angleDelta().y()
+        if steps:
+            self.setValue(self.value() + (1 if steps > 0 else -1))
+            event.accept()
+        else:
+            event.ignore()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            option = QStyleOptionSlider()
+            self.initStyleOption(option)
+            handle = self.style().subControlRect(
+                QStyle.ComplexControl.CC_Slider, option,
+                QStyle.SubControl.SC_SliderHandle, self,
+            )
+            if not handle.contains(event.position().toPoint()):
+                groove = self.style().subControlRect(
+                    QStyle.ComplexControl.CC_Slider, option,
+                    QStyle.SubControl.SC_SliderGroove, self,
+                )
+                span = groove.width() - handle.width()
+                position = round(event.position().x() - groove.x() - handle.width() / 2)
+                value = QStyle.sliderValueFromPosition(
+                    self.minimum(), self.maximum(), max(0, min(position, span)),
+                    max(1, span), option.upsideDown,
+                )
+                self.setValue(value)
+                event.accept()
+                return
+        super().mousePressEvent(event)
 
 
 class AnalysisWorker(QObject):
@@ -329,9 +365,10 @@ class MainWindow(QMainWindow):
         outer.addWidget(self.answers)
         self.position = QLabel()
         outer.addWidget(self.position)
-        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider = TimelineSlider(Qt.Orientation.Horizontal)
         self.slider.sliderPressed.connect(self.pause)
-        self.slider.sliderReleased.connect(lambda: self.request_frame(self.slider.value()))
+        self.slider.sliderReleased.connect(lambda: self.seek(self.slider.value()))
+        self.slider.valueChanged.connect(self.timeline_changed)
         outer.addWidget(self.slider)
         self.transport = QWidget()
         buttons = QHBoxLayout(self.transport)
@@ -373,6 +410,10 @@ class MainWindow(QMainWindow):
         self.request_id += 1
         self.pending_index = index
         self.reader.request.emit(self.request_id, index)
+
+    def timeline_changed(self, index):
+        if self.analysis is not None and not self.slider.isSliderDown():
+            self.seek(index)
 
     def frame_failed(self, request, message):
         if request == self.request_id:
@@ -435,7 +476,9 @@ class MainWindow(QMainWindow):
         seconds = row.stamp.elapsed_ns / 1e9
         self.position.setText(f"Frame {index + 1} / {len(self.analysis.rows)}   Index {index}   {seconds:.3f} s"
                               + (" (estimated timing)" if row.stamp.estimated else ""))
+        self.slider.blockSignals(True)
         self.slider.setValue(index)
+        self.slider.blockSignals(False)
         if self.playing:
             now = time.monotonic()
             self.play_deadline = max(getattr(self, "play_deadline", now), now)

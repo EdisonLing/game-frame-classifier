@@ -12,6 +12,9 @@ pytest.importorskip("PySide6")
 pytest.importorskip("torch")
 pytest.importorskip("torchvision")
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtTest import QTest
 
 from game_frame_classifier.demo.types import Analysis, Result, RunSpec, Stamp
 from game_frame_classifier.demo.window import MainWindow
@@ -61,6 +64,17 @@ def test_player_navigation_and_frame_identity(app, tmp_path):
     window.seek(0)
     wait_for(0)
     assert window.image.pixelColor(10, 10).red() < 30
+    # Clicking the track and scrolling both update the picture and prediction.
+    QTest.mouseClick(window.slider, Qt.MouseButton.LeftButton,
+                     pos=QPoint(window.slider.width() - 5, window.slider.height() // 2))
+    wait_for(2)
+    assert window.image.pixelColor(10, 10).red() > 140
+    event = QWheelEvent(QPointF(10, 10), QPointF(10, 10), QPoint(), QPoint(0, -120),
+                        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                        Qt.ScrollPhase.NoScrollPhase, False)
+    QApplication.sendEvent(window.slider, event)
+    wait_for(1)
+    assert "CS2" in window.answers.text()
     window.toggle_presentation()
     assert window.presentation
     window.leave_presentation()
