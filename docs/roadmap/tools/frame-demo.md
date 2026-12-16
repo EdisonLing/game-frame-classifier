@@ -11,7 +11,7 @@ Implement a local **Python + PySide6 Qt Widgets** player. Read this page for req
 1. Launch `gfc-demo` from source or `GameFrameDemo.exe` from the [portable Windows folder](frame-demo-build.md#7-portable-windows-build) and select a local video, a CNN run folder and optionally a baseline run folder. Show the run names, selected device and first frame. Offer Auto and CPU in development. The portable build uses CPU only. Use the existing device resolver for Auto and show the effective device.
 2. Select a whole-video label, load a range CSV or explicitly choose Unlabelled. Show the source of the ground truth. Enable Analyse after validation.
 3. Show decoded frame count, elapsed time, throughput and Cancel. Use an indeterminate progress bar when duration is unknown. Open playback paused on frame 0 after a successful analysis.
-4. Press Space to play or pause, Left/Right to pause and step one frame, or drag the timeline to inspect a frame. Offer 0.25×, 0.5× and 1× speeds, full screen, Next CNN error and Next disagreement. Stop at the last frame. Replay starts at zero.
+4. Press Space to play or pause, Left/Right to pause and step one frame, or drag the timeline to inspect a frame. Offer 0.25×, 0.5×, 1×, 2× and 4× speeds, full screen, Next CNN error and Next disagreement. Stop at the last frame. Replay starts at zero.
 5. Press F11 for presentation mode before starting external capture. Keep the full distribution visible beside the video in both windowed and presentation modes. Exit with Escape. See the [paused example](frame-demo-ui.md#player-layout).
 
 ## Frame output
