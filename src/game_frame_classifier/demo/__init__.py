@@ -1,0 +1,1 @@
+"""Frame classifier demonstration application."""
