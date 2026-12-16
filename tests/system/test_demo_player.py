@@ -1,0 +1,64 @@
+import os
+from pathlib import Path
+from threading import Event
+import time
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import av
+import numpy as np
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from game_frame_classifier.demo.types import Analysis, Result, RunSpec, Stamp
+from game_frame_classifier.demo.window import MainWindow
+
+
+@pytest.fixture
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def test_player_navigation_and_frame_identity(app, tmp_path):
+    video = tmp_path / "sample.mp4"
+    with av.open(str(video), "w") as container:
+        stream = container.add_stream("mpeg4", rate=25)
+        stream.width, stream.height = 64, 48
+        stream.pix_fmt = "yuv420p"
+        for i in range(3):
+            frame = av.VideoFrame.from_ndarray(np.full((48, 64, 3), i * 90, dtype=np.uint8), format="rgb24")
+            for packet in stream.encode(frame):
+                container.mux(packet)
+        for packet in stream.encode():
+            container.mux(packet)
+    stat = video.stat()
+    rows = tuple(Result(Stamp(i, i, None, i * 40_000_000, False),
+                        (0.9, 0.1) if i != 1 else (0.1, 0.9), None) for i in range(3))
+    analysis = Analysis(RunSpec(video, tmp_path, None, "cpu"), ("Valorant", "CS2"),
+                        "cpu", stat.st_size, stat.st_mtime_ns, rows)
+    window = MainWindow()
+    window.source = 0
+    window.show()
+    window.analysis_ready(analysis)
+
+    def wait_for(index):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            app.processEvents()
+            if hasattr(window, "image") and window.index == index:
+                return
+            time.sleep(0.01)
+        pytest.fail(f"frame {index} did not arrive")
+
+    wait_for(0)
+    window.seek(1)
+    wait_for(1)
+    assert "CS2" in window.answers.text()
+    assert window.image.pixelColor(10, 10).red() > 50
+    window.seek(0)
+    wait_for(0)
+    assert window.image.pixelColor(10, 10).red() < 30
+    window.toggle_presentation()
+    assert window.presentation
+    window.leave_presentation()
+    window.close()
