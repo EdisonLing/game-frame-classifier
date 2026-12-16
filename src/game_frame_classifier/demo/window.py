@@ -401,7 +401,7 @@ class MainWindow(QMainWindow):
             button.clicked.connect(action)
             buttons.addWidget(button)
         self.speed = QComboBox()
-        self.speed.addItems(["0.25×", "0.5×", "1×"])
+        self.speed.addItems(["0.25×", "0.5×", "1×", "2×", "4×"])
         self.speed.setCurrentIndex(2)
         buttons.addWidget(self.speed)
         buttons.addStretch()
@@ -423,6 +423,8 @@ class MainWindow(QMainWindow):
                             ("1", lambda: self.speed.setCurrentIndex(0)),
                             ("2", lambda: self.speed.setCurrentIndex(1)),
                             ("3", lambda: self.speed.setCurrentIndex(2)),
+                            ("4", lambda: self.speed.setCurrentIndex(3)),
+                            ("5", lambda: self.speed.setCurrentIndex(4)),
                             ("F11", self.toggle_presentation), ("Escape", self.leave_presentation)]:
             shortcut = QShortcut(QKeySequence(key), self)
             shortcut.activated.connect(lambda a=action: a() if self.analysis and self.stack.currentIndex() == 1 else None)
@@ -509,7 +511,7 @@ class MainWindow(QMainWindow):
                 self.play_button.setText("Replay")
             else:
                 delta = self.analysis.rows[index + 1].stamp.elapsed_ns - row.stamp.elapsed_ns
-                self.play_deadline += delta / 1e9 / [0.25, 0.5, 1][self.speed.currentIndex()]
+                self.play_deadline += delta / 1e9 / [0.25, 0.5, 1, 2, 4][self.speed.currentIndex()]
                 self.timer.start(max(1, round((self.play_deadline - time.monotonic()) * 1000)))
 
     def render_image(self):
@@ -542,7 +544,9 @@ class MainWindow(QMainWindow):
 
     def seek(self, index):
         self.pause()
-        self.request_frame(max(0, min(index, len(self.analysis.rows)-1)))
+        target = max(0, min(index, len(self.analysis.rows)-1))
+        self.position.setText(f"Seeking frame {target + 1} / {len(self.analysis.rows)}…")
+        self.request_frame(target)
 
     def step(self, amount):
         self.seek(getattr(self, "pending_index", self.index) + amount)

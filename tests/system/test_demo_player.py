@@ -12,12 +12,14 @@ pytest.importorskip("PySide6")
 pytest.importorskip("torch")
 pytest.importorskip("torchvision")
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent, QWheelEvent
+from PySide6.QtWidgets import QStyle, QStyleOptionSlider
 from PySide6.QtTest import QTest
 
 from game_frame_classifier.demo.types import Analysis, Result, RunSpec, Stamp
 from game_frame_classifier.demo.window import MainWindow
+from game_frame_classifier.demo.playback import FrameReader
 
 
 @pytest.fixture
@@ -75,6 +77,24 @@ def test_player_navigation_and_frame_identity(app, tmp_path):
     QApplication.sendEvent(window.slider, event)
     wait_for(1)
     assert "CS2" in window.answers.text()
+    option = QStyleOptionSlider()
+    window.slider.initStyleOption(option)
+    handle = window.slider.style().subControlRect(
+        QStyle.ComplexControl.CC_Slider, option,
+        QStyle.SubControl.SC_SliderHandle, window.slider,
+    )
+    start = handle.center()
+    end = QPoint(window.slider.width() - 8, start.y())
+    QTest.mousePress(window.slider, Qt.MouseButton.LeftButton, pos=start)
+    move = QMouseEvent(QEvent.Type.MouseMove, QPointF(end),
+                       Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton,
+                       Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(window.slider, move)
+    QTest.mouseRelease(window.slider, Qt.MouseButton.LeftButton, pos=end)
+    wait_for(2)
+    assert window.slider.value() == 2
+    assert window.image.pixelColor(10, 10).red() > 140
+    assert [window.speed.itemText(i) for i in range(window.speed.count())][-2:] == ["2×", "4×"]
     window.toggle_presentation()
     assert window.presentation
     window.leave_presentation()
@@ -116,3 +136,32 @@ def test_analysis_progress_with_unknown_and_inaccurate_totals(app):
     window.update_analysis_progress(120, 0)
     assert window.status.text() == "Analysed 110 frames"
     window.close()
+
+
+def test_reader_seeks_to_exact_frame_with_real_timestamps(tmp_path):
+    video = tmp_path / "seek.mp4"
+    with av.open(str(video), "w") as container:
+        stream = container.add_stream("mpeg4", rate=25)
+        stream.width, stream.height = 64, 48
+        stream.pix_fmt = "yuv420p"
+        stream.gop_size = 12
+        for i in range(100):
+            frame = av.VideoFrame.from_ndarray(np.full((48, 64, 3), i * 2, dtype=np.uint8), format="rgb24")
+            for packet in stream.encode(frame):
+                container.mux(packet)
+        for packet in stream.encode():
+            container.mux(packet)
+    with av.open(str(video)) as container:
+        stamps = tuple(Stamp(i, frame.pts, frame.time_base, i * 40_000_000, False)
+                       for i, frame in enumerate(container.decode(video=0)))
+    stat = video.stat()
+    rows = tuple(Result(stamp, (0.5, 0.5), None) for stamp in stamps)
+    analysis = Analysis(RunSpec(video, tmp_path, None, "cpu"), ("a", "b"), "cpu",
+                        stat.st_size, stat.st_mtime_ns, rows)
+    reader = FrameReader(analysis)
+    try:
+        for index in (90, 3, 75, 76, 0):
+            image = reader.get(index)
+            assert abs(image.pixelColor(10, 10).red() - index * 2) <= 5
+    finally:
+        reader.close()
