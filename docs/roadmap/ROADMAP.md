@@ -237,6 +237,7 @@ Package what exists; keep text short and figure-heavy.
 | 9b | [Evaluation](tools/evaluation.md) | 4–5 | **implemented** | Shared metrics, figures, comparison, open-set metrics |
 | 9c | [Other class (6-way / 7-way)](tools/other-class.md) | 2–5 | **implemented** | Other as a seventh class, compared with a threshold-only model (D24) |
 | 10 | [Clip tagger (optional demo)](tools/clip-tagger.md) | 7 | deferred | — |
+| 10a | [Frame classifier player](tools/frame-demo.md) | 7 | proposed | Every frame with ground truth, CNN and optional baseline. [Stack comparison](frame-demo-proposal.md) |
 
 ---
 

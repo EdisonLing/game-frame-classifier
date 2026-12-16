@@ -13,6 +13,7 @@
 | `examples-library/` (local, gitignored) | Full UI-reference + CRF catalog; promote into `examples/` when a doc embeds a file |
 | `readme-drafts/` (local, gitignored) | Per-section README scaffolds; short snippets go in root `README.md` until polished |
 | [roadmap/ROADMAP.md](roadmap/ROADMAP.md) | Project stages, tool list, testing convention |
+| [Frame demo proposal](roadmap/frame-demo-proposal.md) and [player spec](roadmap/tools/frame-demo.md) | Stack comparison, CPU timings and frame-by-frame model comparison |
 | [data-layout.md](data-layout.md) | Official `data/raw` / frames / `frame_sources` / manifests folder scheme |
 | [design-decisions.md](design-decisions.md) | Incremental adopt/reject log |
 | [research/public-game-datasets.md](research/public-game-datasets.md) | Public Minecraft / OW2 / Marvel Rivals dataset research (rights + pipeline fit; no acquisition) |
