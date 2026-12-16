@@ -403,6 +403,7 @@ class MainWindow(QMainWindow):
         self.speed = QComboBox()
         self.speed.addItems(["0.25×", "0.5×", "1×", "2×", "4×"])
         self.speed.setCurrentIndex(2)
+        self.speed.currentIndexChanged.connect(self.speed_changed)
         buttons.addWidget(self.speed)
         buttons.addStretch()
         for title, action in [("Next CNN error", lambda: self.jump(self.comparison.errors)),
@@ -541,6 +542,15 @@ class MainWindow(QMainWindow):
     def next_frame(self):
         if self.playing:
             self.request_frame(self.index + 1)
+
+    def speed_changed(self):
+        if self.playing and self.timer.isActive():
+            self.play_deadline = time.monotonic()
+            current = self.analysis.rows[self.index].stamp.elapsed_ns
+            following = self.analysis.rows[self.index + 1].stamp.elapsed_ns
+            interval = (following - current) / [0.25, 0.5, 1, 2, 4][self.speed.currentIndex()]
+            self.play_deadline += interval / 1e9
+            self.timer.start(max(1, round(interval / 1e6)))
 
     def seek(self, index):
         self.pause()
