@@ -15,7 +15,7 @@ class Cancelled(Exception):
     pass
 
 
-def analyse(spec, cancel: Event, progress=lambda count: None):
+def analyse(spec, cancel: Event, progress=lambda count, total: None):
     video = Path(spec.video)
     initial = video.stat()
     predictors = Predictors(spec.cnn, spec.baseline, spec.device)
@@ -34,13 +34,15 @@ def analyse(spec, cancel: Event, progress=lambda count: None):
                                tuple(map(float, baseline[i])) if baseline is not None else None))
         images.clear()
         stamps.clear()
-        progress(len(rows))
+        progress(len(rows), estimated_total)
 
     with av.open(str(video)) as container:
         stream = next((s for s in container.streams.video
                        if not (s.disposition & av.stream.Disposition.attached_pic)), None)
         if stream is None:
             raise ValueError("Video contains no video stream")
+        estimated_total = stream.frames if stream.frames and stream.frames > 0 else 0
+        progress(0, estimated_total)
         rate = stream.average_rate
         fallback = 1 / Fraction(rate) if rate and rate > 0 else Fraction(1, 30)
         previous, elapsed, estimated = None, Fraction(0), False

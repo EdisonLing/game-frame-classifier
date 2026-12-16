@@ -97,3 +97,22 @@ def test_new_session_stops_reader(app, tmp_path, monkeypatch):
     assert window.analysis is None
     assert window.reader_thread is None
     window.close()
+
+
+def test_analysis_progress_with_unknown_and_inaccurate_totals(app):
+    window = MainWindow()
+    window.cancel = Event()
+    window.update_analysis_progress(40, 100)
+    assert window.status.text() == "Analysed 40 of about 100 frames (40%)"
+    assert window.analysis_progress.value() == 40
+    window.update_analysis_progress(100, 100)
+    assert "(Finalising…)" in window.status.text()
+    window.update_analysis_progress(110, 100)
+    assert "estimate exceeded" in window.status.text()
+    assert window.analysis_progress.maximum() == 0
+    window.update_analysis_progress(110, 0)
+    assert window.status.text() == "Analysed 110 frames"
+    window.cancel.set()
+    window.update_analysis_progress(120, 0)
+    assert window.status.text() == "Analysed 110 frames"
+    window.close()

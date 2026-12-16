@@ -69,7 +69,7 @@ class TimelineSlider(QSlider):
 class AnalysisWorker(QObject):
     done = Signal(object)
     failed = Signal(str)
-    progress = Signal(int)
+    progress = Signal(int, int)
     finished = Signal()
 
     def __init__(self, spec, cancel):
@@ -80,11 +80,11 @@ class AnalysisWorker(QObject):
     def run(self):
         try:
             last = 0.0
-            def report(count):
+            def report(count, total):
                 nonlocal last
                 now = time.monotonic()
                 if now - last >= 0.2:
-                    self.progress.emit(count)
+                    self.progress.emit(count, total)
                     last = now
             result = analyse(self.spec, self.cancel, report)
             if self.cancel.is_set():
@@ -210,6 +210,10 @@ class MainWindow(QMainWindow):
         self.status = QLabel("")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        self.analysis_progress = QProgressBar()
+        self.analysis_progress.setTextVisible(False)
+        self.analysis_progress.hide()
+        layout.addWidget(self.analysis_progress)
         actions = QHBoxLayout()
         self.start_button = QPushButton("Analyse")
         self.cancel_button = QPushButton("Cancel")
@@ -280,7 +284,7 @@ class MainWindow(QMainWindow):
         self.worker = AnalysisWorker(spec, self.cancel)
         self.worker.moveToThread(self.thread)
         self.thread.started.connect(self.worker.run)
-        self.worker.progress.connect(lambda n: self.status.setText(f"Analysed {n:,} frames"))
+        self.worker.progress.connect(self.update_analysis_progress)
         self.worker.done.connect(self.analysis_ready)
         self.worker.failed.connect(self.status.setText)
         self.worker.finished.connect(self.thread.quit)
@@ -291,6 +295,8 @@ class MainWindow(QMainWindow):
                         self.trust, self.truth_mode, self.game, self.csv_row, self.device):
             control.setEnabled(False)
         self.cancel_button.show()
+        self.analysis_progress.setRange(0, 0)
+        self.analysis_progress.show()
         self.status.setText("Loading models…")
         self.thread.start()
 
@@ -299,9 +305,25 @@ class MainWindow(QMainWindow):
         self.cancel_button.setEnabled(False)
         self.status.setText("Cancelling…")
 
+    @Slot(int, int)
+    def update_analysis_progress(self, count, total):
+        if self.cancel.is_set():
+            return
+        if total > 0 and count <= total:
+            percent = min(99, int(count * 100 / total))
+            detail = f"{percent}%" if count < total else "Finalising…"
+            self.status.setText(f"Analysed {count:,} of about {total:,} frames ({detail})")
+            self.analysis_progress.setRange(0, 100)
+            self.analysis_progress.setValue(percent)
+        else:
+            suffix = " (frame count estimate exceeded)" if total > 0 else ""
+            self.status.setText(f"Analysed {count:,} frames{suffix}")
+            self.analysis_progress.setRange(0, 0)
+
     def analysis_finished(self):
         self.start_button.setEnabled(True)
         self.cancel_button.hide()
+        self.analysis_progress.hide()
         self.cancel_button.setEnabled(True)
         for control in (self.video_row, self.cnn_row, self.use_base, self.base_row,
                         self.trust, self.truth_mode, self.game, self.csv_row):

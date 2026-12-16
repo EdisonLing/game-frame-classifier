@@ -38,8 +38,10 @@ def test_all_frames_and_final_batch(tmp_path, monkeypatch):
 
     monkeypatch.setattr("game_frame_classifier.demo.analyse.Predictors", FakePredictors)
     spec = RunSpec(path, tmp_path, None, "cpu")
-    result = analyse(spec, Event())
+    progress = []
+    result = analyse(spec, Event(), lambda count, total: progress.append((count, total)))
     assert batches == [16, 16, 3]
+    assert progress == [(0, 35), (16, 35), (32, 35), (35, 35)]
     assert [row.stamp.index for row in result.rows] == list(range(35))
     assert result.rows[1].stamp.elapsed_ns == 40_000_000
     cancel = Event()
