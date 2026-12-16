@@ -571,9 +571,7 @@ class CnnPredictor:
         chunks: list[np.ndarray] = []
         order: list[int] = []
         for images, _labels, indices in loader:
-            images = images.to(self.device)
-            logits = self.model(images)
-            probs = F.softmax(logits, dim=1).detach().cpu().numpy()
+            probs = self.predict_images(images)
             chunks.append(probs)
             order.extend(int(i) for i in indices.tolist())
         stacked = np.concatenate(chunks, axis=0)
@@ -582,8 +580,14 @@ class CnnPredictor:
             out[row_i] = stacked[pos]
         return out
 
+    @torch.no_grad()
+    def predict_images(self, images: torch.Tensor) -> np.ndarray:
+        """Predict probabilities for a batch of evaluation-transformed images."""
+        logits = self.model(images.to(self.device))
+        return F.softmax(logits, dim=1).detach().cpu().numpy()
 
-def load_cnn_predictor(run_dir: Path) -> CnnPredictor:
+
+def load_cnn_predictor(run_dir: Path, *, device_override: str | None = None) -> CnnPredictor:
     """Rebuild FrameCNN from run.json + best.pt (weights_only=True)."""
     run_dir = Path(run_dir)
     run_path = run_dir / "run.json"
@@ -594,10 +598,13 @@ def load_cnn_predictor(run_dir: Path) -> CnnPredictor:
         raise TrainError(f"run is not model_type cnn: {run_dir}")
     labels = tuple(meta["labels"])
     config = meta["config"]
-    try:
-        device = resolve_device(str(meta.get("device", "auto")))
-    except TrainError:
-        device = resolve_device("auto")
+    if device_override is not None:
+        device = resolve_device(device_override)
+    else:
+        try:
+            device = resolve_device(str(meta.get("device", "auto")))
+        except TrainError:
+            device = resolve_device("auto")
     ckpt_path = run_dir / "best.pt"
     payload = torch.load(ckpt_path, map_location="cpu", weights_only=True)
     model = model_from_config(config["model"], num_classes=len(labels))

@@ -237,12 +237,16 @@ class BaselinePredictor:
         tier_mode: str = "assigned",
     ) -> np.ndarray:
         x = _features_for_rows(rows, Path(data_root), self.bins, tier_mode=tier_mode)
-        if len(rows) == 0:
+        return self.predict_features(x)
+
+    def predict_features(self, x: np.ndarray) -> np.ndarray:
+        """Predict probabilities in run label order for histogram features."""
+        if len(x) == 0:
             return np.zeros((0, len(self.labels)), dtype=np.float64)
         proba = self.pipeline.predict_proba(x)
         # Map sklearn class order onto LABELS / GAMES index order.
         class_to_col = {int(c): i for i, c in enumerate(self.pipeline.classes_)}
-        out = np.zeros((len(rows), len(self.labels)), dtype=np.float64)
+        out = np.zeros((len(x), len(self.labels)), dtype=np.float64)
         for label_idx in range(len(self.labels)):
             src = class_to_col.get(label_idx)
             if src is not None:
