@@ -506,13 +506,14 @@ class MainWindow(QMainWindow):
         self.slider.blockSignals(False)
         if self.playing:
             now = time.monotonic()
-            self.play_deadline = max(getattr(self, "play_deadline", now), now)
             if index + 1 >= len(self.analysis.rows):
                 self.pause()
                 self.play_button.setText("Replay")
             else:
                 delta = self.analysis.rows[index + 1].stamp.elapsed_ns - row.stamp.elapsed_ns
-                self.play_deadline += delta / 1e9 / [0.25, 0.5, 1, 2, 4][self.speed.currentIndex()]
+                interval = delta / 1e9 / [0.25, 0.5, 1, 2, 4][self.speed.currentIndex()]
+                self.play_deadline = max(getattr(self, "play_deadline", now), now - interval)
+                self.play_deadline += interval
                 self.timer.start(max(1, round((self.play_deadline - time.monotonic()) * 1000)))
 
     def render_image(self):
