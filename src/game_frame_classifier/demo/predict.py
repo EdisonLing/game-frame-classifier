@@ -29,6 +29,13 @@ class Predictors:
             base_meta = json.loads((baseline / "run.json").read_text(encoding="utf-8"))
             if base_meta.get("model_type") != "baseline" or tuple(base_meta["labels"]) != self.labels:
                 raise ValueError("CNN and baseline class labels do not match")
+            import joblib
+            import sklearn
+            versions = {"numpy": np.__version__, "scikit-learn": sklearn.__version__,
+                        "joblib": joblib.__version__}
+            recorded = base_meta.get("versions", {})
+            if any(recorded.get(name) != version for name, version in versions.items()):
+                raise ValueError("Baseline library versions do not match this environment. Use a matching run or disable the baseline.")
             self.baseline = load_baseline_predictor(baseline)
             pipeline = self.baseline.pipeline
             if (pipeline.n_features_in_ != 3 * self.baseline.bins

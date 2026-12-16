@@ -62,3 +62,21 @@ def test_player_navigation_and_frame_identity(app, tmp_path):
     assert window.presentation
     window.leave_presentation()
     window.close()
+
+
+def test_new_session_stops_reader(app, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    video = tmp_path / "sample.mp4"
+    video.write_bytes(b"placeholder")
+    stat = video.stat()
+    rows = (Result(Stamp(0, None, None, 0, False), (0.5, 0.5), None),)
+    analysis = Analysis(RunSpec(video, tmp_path, None, "cpu"), ("Valorant", "CS2"),
+                        "cpu", stat.st_size, stat.st_mtime_ns, rows)
+    window = MainWindow()
+    window.source = None
+    window.analysis_ready(analysis)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    window.new_session()
+    assert window.analysis is None
+    assert window.reader_thread is None
+    window.close()

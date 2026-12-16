@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from threading import Event
 
-from PySide6.QtCore import QObject, QThread, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import QMetaObject, QObject, QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout,
@@ -35,7 +35,17 @@ class AnalysisWorker(QObject):
     @Slot()
     def run(self):
         try:
-            self.done.emit(analyse(self.spec, self.cancel, self.progress.emit))
+            last = 0.0
+            def report(count):
+                nonlocal last
+                now = time.monotonic()
+                if now - last >= 0.2:
+                    self.progress.emit(count)
+                    last = now
+            result = analyse(self.spec, self.cancel, report)
+            if self.cancel.is_set():
+                raise Cancelled()
+            self.done.emit(result)
         except Cancelled:
             self.failed.emit("Analysis cancelled.")
         except Exception as exc:
@@ -133,6 +143,7 @@ class MainWindow(QMainWindow):
         self.base.textChanged.connect(lambda: self.trust.setChecked(False))
         self.truth_mode = QComboBox()
         self.truth_mode.addItems(["Choose a source", "One game", "Frame ranges (CSV)", "Unlabelled"])
+        self.truth_mode.setCurrentIndex(3)
         self.game = QComboBox()
         self.device = QComboBox()
         self.device.addItems(["Auto", "CPU"])
@@ -225,6 +236,9 @@ class MainWindow(QMainWindow):
         self.worker.finished.connect(self.worker.deleteLater)
         self.thread.finished.connect(self.analysis_finished)
         self.start_button.setEnabled(False)
+        for control in (self.video_row, self.cnn_row, self.use_base, self.base_row,
+                        self.trust, self.truth_mode, self.game, self.csv_row, self.device):
+            control.setEnabled(False)
         self.cancel_button.show()
         self.status.setText("Loading models…")
         self.thread.start()
@@ -238,15 +252,22 @@ class MainWindow(QMainWindow):
         self.start_button.setEnabled(True)
         self.cancel_button.hide()
         self.cancel_button.setEnabled(True)
+        for control in (self.video_row, self.cnn_row, self.use_base, self.base_row,
+                        self.trust, self.truth_mode, self.game, self.csv_row):
+            control.setEnabled(True)
+        self.device.setEnabled(not getattr(sys, "frozen", False))
         self.thread.deleteLater()
         self.thread = None
 
     def analysis_ready(self, result):
+        if self.thread is not None and self.cancel.is_set():
+            self.status.setText("Analysis cancelled.")
+            return
         try:
             truth = expand(self.source, len(result.rows))
         except ValueError as exc:
-            self.status.setText(str(exc) + " Select corrected labels and analyse again.")
-            return
+            QMessageBox.warning(self, "Invalid labels", str(exc) + " The analysis will open unlabelled. Use Edit labels to correct it.")
+            truth = expand(None, len(result.rows))
         self.analysis = result
         self.comparison = compare(result, truth)
         self.reader_thread = QThread(self)
@@ -324,6 +345,9 @@ class MainWindow(QMainWindow):
                             ("End", lambda: self.seek(len(self.analysis.rows)-1)),
                             ("E", lambda: self.jump(self.comparison.errors)),
                             ("D", lambda: self.jump(self.comparison.disagreements)),
+                            ("1", lambda: self.speed.setCurrentIndex(0)),
+                            ("2", lambda: self.speed.setCurrentIndex(1)),
+                            ("3", lambda: self.speed.setCurrentIndex(2)),
                             ("F11", self.toggle_presentation), ("Escape", self.leave_presentation)]:
             shortcut = QShortcut(QKeySequence(key), self)
             shortcut.activated.connect(lambda a=action: a() if self.analysis and self.stack.currentIndex() == 1 else None)
@@ -331,6 +355,7 @@ class MainWindow(QMainWindow):
 
     def request_frame(self, index):
         self.request_id += 1
+        self.pending_index = index
         self.reader.request.emit(self.request_id, index)
 
     def frame_failed(self, request, message):
@@ -342,6 +367,7 @@ class MainWindow(QMainWindow):
         if request != self.request_id:
             return
         self.index, self.image = index, image
+        self.pending_index = index
         self.render_image()
         row = self.analysis.rows[index]
         truth = self.comparison.truth[index]
@@ -352,31 +378,44 @@ class MainWindow(QMainWindow):
         verdict = lambda predicted: "" if truth is None else (" · Correct" if predicted == truth else " · Incorrect")
         self.answers.setText(f"Ground truth  {name(truth)}     |     CNN  {name(cnn)}  {row.cnn[cnn]:.1%}{verdict(cnn)}"
                              + (f"     |     Baseline  {name(base)}  {row.baseline[base]:.1%}{verdict(base)}" if base is not None else ""))
-        while self.prob_grid.count():
-            item = self.prob_grid.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        for col, heading in enumerate(("Class", "CNN", "Baseline") if base is not None else ("Class", "CNN")):
-            self.prob_grid.addWidget(QLabel(heading), 0, col)
+        shape = (labels, base is not None)
+        if getattr(self, "prob_shape", None) != shape:
+            while self.prob_grid.count():
+                item = self.prob_grid.takeAt(0)
+                if item.widget():
+                    item.widget().deleteLater()
+            self.prob_shape = shape
+            self.prob_names, self.prob_cells = [], []
+            for col, heading in enumerate(("Class", "CNN", "Baseline") if base is not None else ("Class", "CNN")):
+                self.prob_grid.addWidget(QLabel(heading), 0, col)
+            for i, label in enumerate(labels):
+                label_widget = QLabel()
+                self.prob_names.append(label_widget)
+                self.prob_grid.addWidget(label_widget, i + 1, 0)
+                cells = []
+                for col in range(1, 3 if base is not None else 2):
+                    cell = QWidget()
+                    layout = QVBoxLayout(cell)
+                    layout.setContentsMargins(2, 2, 2, 2)
+                    text = QLabel()
+                    text.setAlignment(Qt.AlignmentFlag.AlignRight)
+                    bar = QProgressBar()
+                    bar.setRange(0, 1000)
+                    bar.setTextVisible(False)
+                    if col == 2:
+                        bar.setStyleSheet("QProgressBar::chunk { background: #ffc68a; }")
+                    layout.addWidget(text)
+                    layout.addWidget(bar)
+                    self.prob_grid.addWidget(cell, i + 1, col)
+                    cells.append((text, bar))
+                self.prob_cells.append(cells)
         for i, label in enumerate(labels):
-            self.prob_grid.addWidget(QLabel(("True  " if i == truth else "") + name(i)), i + 1, 0)
-            for col, values in enumerate((row.cnn, row.baseline), 1):
-                if values is None:
-                    continue
-                cell = QWidget()
-                layout = QVBoxLayout(cell)
-                layout.setContentsMargins(2, 2, 2, 2)
-                text = QLabel(f"{values[i]:.1%}")
-                text.setAlignment(Qt.AlignmentFlag.AlignRight)
-                bar = QProgressBar()
-                bar.setRange(0, 1000)
+            self.prob_names[i].setText(("True  " if i == truth else "") + name(i))
+            for (text, bar), values in zip(self.prob_cells[i], (row.cnn, row.baseline)):
+                text.setText(f"{values[i]:.1%}")
+                winner = cnn if values is row.cnn else base
+                text.setStyleSheet("font-weight: bold; text-decoration: underline;" if i == winner else "")
                 bar.setValue(round(values[i] * 1000))
-                bar.setTextVisible(False)
-                if col == 2:
-                    bar.setStyleSheet("QProgressBar::chunk { background: #ffc68a; }")
-                layout.addWidget(text)
-                layout.addWidget(bar)
-                self.prob_grid.addWidget(cell, i + 1, col)
         seconds = row.stamp.elapsed_ns / 1e9
         self.position.setText(f"Frame {index + 1} / {len(self.analysis.rows)}   Index {index}   {seconds:.3f} s"
                               + (" (estimated timing)" if row.stamp.estimated else ""))
@@ -421,7 +460,7 @@ class MainWindow(QMainWindow):
         self.request_frame(max(0, min(index, len(self.analysis.rows)-1)))
 
     def step(self, amount):
-        self.seek(self.index + amount)
+        self.seek(getattr(self, "pending_index", self.index) + amount)
 
     def jump(self, indexes):
         self.pause()
@@ -484,7 +523,8 @@ class MainWindow(QMainWindow):
         self.pause()
         if QMessageBox.question(self, "New session", "Discard the current analysis?") != QMessageBox.StandardButton.Yes:
             return
-        self.stop_reader.emit()
+        QMetaObject.invokeMethod(self.reader, "stop", Qt.ConnectionType.BlockingQueuedConnection)
+        self.reader_thread.quit()
         self.reader_thread.wait()
         self.reader_thread = None
         self.analysis = None
@@ -497,7 +537,7 @@ class MainWindow(QMainWindow):
             self.thread.quit()
             self.thread.wait()
         if self.reader_thread is not None:
-            self.stop_reader.emit()
+            QMetaObject.invokeMethod(self.reader, "stop", Qt.ConnectionType.BlockingQueuedConnection)
             self.reader_thread.quit()
             self.reader_thread.wait()
         event.accept()
