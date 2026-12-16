@@ -112,6 +112,42 @@ def test_player_navigation_and_frame_identity(app, tmp_path):
     assert window.previews.file.closed
 
 
+def test_playback_clock_preserves_position_and_catches_up(app, monkeypatch):
+    window = MainWindow()
+    window.frame_times = (0, 40_000_000, 80_000_000, 120_000_000, 160_000_000)
+    window.playing = True
+    window.play_origin_ns = 0
+    window.play_origin_position = 0
+    window.play_rate = 1
+    now = 20_000_000
+    monkeypatch.setattr(time, "monotonic_ns", lambda: now)
+    requested = []
+    monkeypatch.setattr(window, "request_frame", requested.append)
+    try:
+        window.speed.setCurrentIndex(0)
+        assert window.playback_position(now) == 20_000_000
+        window.next_frame()
+        assert not requested
+        assert 0 < window.timer.remainingTime() <= 80
+        now = 100_000_000
+        window.next_frame()
+        assert requested == [1]
+        window.index = 1
+        window.timer.stop()
+
+        # Changing speed while a frame is in flight preserves media time.
+        window.speed.setCurrentIndex(4)
+        assert window.playback_position(now) == 40_000_000
+        now = 120_000_000
+        window.next_frame()
+        assert requested == [1, 3]
+        now = 1_000_000_000
+        window.next_frame()
+        assert requested[-1] == 4
+    finally:
+        window.close()
+
+
 def test_new_session_stops_reader(app, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
     video = tmp_path / "sample.mp4"

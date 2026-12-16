@@ -72,7 +72,7 @@ F11 enters full screen, hides the toolbar, transport, path information and dragg
 | Left / Right | Pause and step exactly one, clamped at either end. |
 | Home / End | Pause on the first / last frame. |
 | E / D | Pause on the next CNN error / disagreement, strictly after this index. No wrap. |
-| 1 / 2 / 3 / 4 / 5 | Set 0.25× / 0.5× / 1× / 2× / 4× and reset the scheduling origin. |
+| 1 / 2 / 3 / 4 / 5 | Set 0.25× / 0.5× / 1× / 2× / 4× at the current media position. |
 | F11 / Escape | Toggle presentation / leave presentation. |
 
 Scope shortcuts to the player. Let dialogs, editable fields, open menus and focused controls handle their native keys first. Restore focus to the player after mouse transport actions. Dragging pauses playback and shows a live preview with the matching frame number, truth and scores. Release to seek the original video at full resolution. If a preview is unavailable, show the target number and keep the previous picture and scores together until release.

@@ -2,6 +2,7 @@
 
 import bisect
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -20,6 +21,9 @@ from .analyse import Cancelled, analyse
 from .playback import FrameReader, PreviewCache
 from .truth import compare, expand, parse_csv
 from .types import RunSpec
+
+
+PLAYBACK_SPEEDS = (0.25, 0.5, 1, 2, 4)
 
 
 def format_score(value):
@@ -152,6 +156,7 @@ class MainWindow(QMainWindow):
         self.presentation = False
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.next_frame)
         self.make_setup()
         self.make_player()
@@ -351,6 +356,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Invalid labels", str(exc) + " The analysis will open unlabelled. Use Edit labels to correct it.")
             truth = expand(None, len(result.rows))
         self.analysis = result
+        self.frame_times = tuple(row.stamp.elapsed_ns for row in result.rows)
         self.comparison = compare(result, truth)
         self.reader_thread = QThread(self)
         self.reader = FrameWorker(result)
@@ -411,7 +417,7 @@ class MainWindow(QMainWindow):
             button.clicked.connect(action)
             buttons.addWidget(button)
         self.speed = QComboBox()
-        self.speed.addItems(["0.25×", "0.5×", "1×", "2×", "4×"])
+        self.speed.addItems([f"{speed:g}×" for speed in PLAYBACK_SPEEDS])
         self.speed.setCurrentIndex(2)
         self.speed.currentIndexChanged.connect(self.speed_changed)
         buttons.addWidget(self.speed)
@@ -515,7 +521,9 @@ class MainWindow(QMainWindow):
             for (text, bar), values in zip(self.prob_cells[i], (row.cnn, row.baseline)):
                 text.setText(format_score(values[i]))
                 winner = cnn if values is row.cnn else base
-                text.setStyleSheet("font-weight: bold; text-decoration: underline;" if i == winner else "")
+                emphasis = "font-weight: bold; text-decoration: underline;" if i == winner else ""
+                if text.styleSheet() != emphasis:
+                    text.setStyleSheet(emphasis)
                 bar.setValue(round(values[i] * 1000))
         seconds = row.stamp.elapsed_ns / 1e9
         self.position.setText(f"Frame {index + 1} / {len(self.analysis.rows)}   Index {index}   {seconds:.3f} s"
@@ -527,16 +535,11 @@ class MainWindow(QMainWindow):
         self.slider.setValue(index)
         self.slider.blockSignals(False)
         if self.playing:
-            now = time.monotonic()
             if index + 1 >= len(self.analysis.rows):
                 self.pause()
                 self.play_button.setText("Replay")
             else:
-                delta = self.analysis.rows[index + 1].stamp.elapsed_ns - row.stamp.elapsed_ns
-                interval = delta / 1e9 / [0.25, 0.5, 1, 2, 4][self.speed.currentIndex()]
-                self.play_deadline = max(getattr(self, "play_deadline", now), now - interval)
-                self.play_deadline += interval
-                self.timer.start(max(1, round((self.play_deadline - time.monotonic()) * 1000)))
+                self.schedule_next_frame()
 
     def render_image(self):
         if hasattr(self, "image"):
@@ -557,23 +560,42 @@ class MainWindow(QMainWindow):
         if self.playing:
             self.pause()
         else:
+            if not hasattr(self, "image"):
+                return
             self.playing = True
-            self.play_deadline = time.monotonic()
+            start = 0 if self.index == len(self.frame_times) - 1 else self.index
+            self.play_rate = PLAYBACK_SPEEDS[self.speed.currentIndex()]
+            self.play_origin_ns = time.monotonic_ns()
+            self.play_origin_position = self.frame_times[start]
             self.play_button.setText("Pause")
-            self.request_frame(0 if self.index == len(self.analysis.rows)-1 else self.index)
+            self.request_frame(start)
+
+    def playback_position(self, now_ns):
+        return self.play_origin_position + (now_ns - self.play_origin_ns) * self.play_rate
+
+    def schedule_next_frame(self):
+        position = self.playback_position(time.monotonic_ns())
+        remaining = (self.frame_times[self.index + 1] - position) / self.play_rate
+        self.timer.start(max(0, math.ceil(remaining / 1_000_000)))
 
     def next_frame(self):
-        if self.playing:
-            self.request_frame(self.index + 1)
+        if not self.playing:
+            return
+        position = self.playback_position(time.monotonic_ns())
+        target = bisect.bisect_right(self.frame_times, position) - 1
+        if target <= self.index:
+            self.schedule_next_frame()
+            return
+        self.request_frame(target)
 
     def speed_changed(self):
-        if self.playing and self.timer.isActive():
-            self.play_deadline = time.monotonic()
-            current = self.analysis.rows[self.index].stamp.elapsed_ns
-            following = self.analysis.rows[self.index + 1].stamp.elapsed_ns
-            interval = (following - current) / [0.25, 0.5, 1, 2, 4][self.speed.currentIndex()]
-            self.play_deadline += interval / 1e9
-            self.timer.start(max(1, round(interval / 1e6)))
+        if self.playing:
+            now = time.monotonic_ns()
+            self.play_origin_position = self.playback_position(now)
+            self.play_origin_ns = now
+            self.play_rate = PLAYBACK_SPEEDS[self.speed.currentIndex()]
+            if self.timer.isActive():
+                self.schedule_next_frame()
 
     def seek(self, index):
         self.pause()
