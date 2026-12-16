@@ -2,6 +2,28 @@
 
 **Stage 7 · Proposed** · [App specification](tools/frame-demo.md) · [Roadmap](ROADMAP.md)
 
+## Product brief
+
+The primary deliverable is a desktop player for **recorded walkthroughs**. The secondary use is live projection. Build the Python + PySide6 option below. Use PyAV for both decode passes so the application owns frame identity. Use Qt Widgets for the view and existing training code for model loading. The recording tool stays outside the app.
+
+The question for each pause is “Which game did each model favour, and how much probability did it assign to the actual game?” Give the distribution a permanent place beside the footage. A label alone cannot distinguish a narrow win from a confident miss. Show every class on the same scale and in the same order throughout playback.
+
+| Document | What it specifies |
+|---|---|
+| [Player requirements](tools/frame-demo.md) | Inputs, frame identity, correctness, failure handling and release checks |
+| [Screen specification](tools/frame-demo-ui.md) | Setup, player, probability grid, recording mode, layout and keyboard behaviour |
+| [Build sequence](tools/frame-demo-build.md) | Package layout, data contracts, worker lifecycle, playback algorithm and test fixtures |
+
+## Recording sequence
+
+1. Before capture, select a short labelled clip and compatible runs. Analyse, check coverage and rehearse the stops. If a chosen clip has no disagreement, use a different example or explain agreement.
+2. Enter presentation mode on frame zero and start external capture. Introduce the ground truth, the two winning scores and the matching rows in the distribution.
+3. Play at normal speed. Pause on a disagreement with D. Read the probabilities assigned to the true game, then compare each model’s strongest alternative.
+4. Step across a change in prediction. Replay the moment at quarter speed. Use E to show a CNN error when available. Avoid attributing a decision to the HUD or colour from scores alone.
+5. End capture before leaving presentation mode. For a live audience, optionally open Summary to explain the labelled denominator. A short recording illustrates behaviour and cannot establish generalisation.
+
+A successful take needs no visible file selection, mouse hovering or post-production score overlays. Keep source paths, run identifiers, diagnostics and transport controls out of the captured view. Preserve truth, scores, frame number and time. The capture rate can differ from the video rate. Use stepping or slower playback to demonstrate individual frames.
+
 ## What to show
 
 Open a labelled gameplay video, pause at a moment where the CNN gets the game right and the colour baseline misses, then step through the transition. The audience sees the original frame, the supplied answer and each model's own prediction together. A second useful stop is a CNN mistake. A presenter should be able to find either without scrubbing through minutes of footage.
@@ -10,7 +32,7 @@ Build a local desktop player in **Python with PySide6, PyAV, PyTorch and scikit-
 
 This proposal assumes local files, trusted project runs and a short, silent demo on Windows. No server, retraining or change to the [clip tagger](tools/clip-tagger.md) is required. A sampled vote would hide the brief errors this demo should expose.
 
-## Stack options
+## Stack decision and alternatives
 
 | Stack | Good fit | Main cost here |
 |---|---|---|
