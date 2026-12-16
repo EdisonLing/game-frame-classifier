@@ -75,7 +75,9 @@ F11 enters full screen, hides the toolbar, transport, path information and dragg
 | 1 / 2 / 3 / 4 / 5 | Set 0.25× / 0.5× / 1× / 2× / 4× and reset the scheduling origin. |
 | F11 / Escape | Toggle presentation / leave presentation. |
 
-Scope shortcuts to the player. Let dialogs, editable fields, open menus and focused controls handle their native keys first. Restore focus to the player after mouse transport actions. While dragging, pause and show the requested index separately. Commit the seek on release. Keep the last complete picture and scores together until the requested frame is ready.
+Scope shortcuts to the player. Let dialogs, editable fields, open menus and focused controls handle their native keys first. Restore focus to the player after mouse transport actions. Dragging pauses playback and shows a live preview with the matching frame number, truth and scores. Release to seek the original video at full resolution. If a preview is unavailable, show the target number and keep the previous picture and scores together until release.
+
+During analysis, save a JPEG preview per frame from the model input, fitted to the source aspect ratio within 256×144. Keep up to 48 MiB of preview data in memory before moving it to temporary storage. Close the cache on cancellation, failure, session replacement or exit.
 
 ## Visual checks
 

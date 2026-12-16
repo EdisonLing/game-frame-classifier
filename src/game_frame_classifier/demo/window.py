@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from game_frame_classifier.sourcing.labels import DISPLAY_NAMES
 from .analyse import Cancelled, analyse
-from .playback import FrameReader
+from .playback import FrameReader, PreviewCache
 from .truth import compare, expand, parse_csv
 from .types import RunSpec
 
@@ -60,7 +60,10 @@ class TimelineSlider(QSlider):
                     self.minimum(), self.maximum(), max(0, min(position, span)),
                     max(1, span), option.upsideDown,
                 )
-                self.setValue(value)
+                self.setSliderDown(True)
+                self.setSliderPosition(value)
+                # Let Qt handle continued dragging from the new handle position.
+                super().mousePressEvent(event)
                 event.accept()
                 return
         super().mousePressEvent(event)
@@ -72,9 +75,10 @@ class AnalysisWorker(QObject):
     progress = Signal(int, int)
     finished = Signal()
 
-    def __init__(self, spec, cancel):
+    def __init__(self, spec, cancel, previews):
         super().__init__()
         self.spec, self.cancel = spec, cancel
+        self.previews = previews
 
     @Slot()
     def run(self):
@@ -86,7 +90,7 @@ class AnalysisWorker(QObject):
                 if now - last >= 0.2:
                     self.progress.emit(count, total)
                     last = now
-            result = analyse(self.spec, self.cancel, report)
+            result = analyse(self.spec, self.cancel, report, previews=self.previews)
             if self.cancel.is_set():
                 raise Cancelled()
             self.done.emit(result)
@@ -140,6 +144,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
         self.analysis = None
+        self.previews = PreviewCache()
         self.thread = self.reader_thread = None
         self.index = 0
         self.request_id = 0
@@ -281,7 +286,9 @@ class MainWindow(QMainWindow):
             return
         self.cancel = Event()
         self.thread = QThread(self)
-        self.worker = AnalysisWorker(spec, self.cancel)
+        self.previews.close()
+        self.previews = PreviewCache()
+        self.worker = AnalysisWorker(spec, self.cancel, self.previews)
         self.worker.moveToThread(self.thread)
         self.thread.started.connect(self.worker.run)
         self.worker.progress.connect(self.update_analysis_progress)
@@ -321,6 +328,8 @@ class MainWindow(QMainWindow):
             self.analysis_progress.setRange(0, 0)
 
     def analysis_finished(self):
+        if self.analysis is None:
+            self.previews.close()
         self.start_button.setEnabled(True)
         self.cancel_button.hide()
         self.analysis_progress.hide()
@@ -389,7 +398,8 @@ class MainWindow(QMainWindow):
         outer.addWidget(self.position)
         self.slider = TimelineSlider(Qt.Orientation.Horizontal)
         self.slider.sliderPressed.connect(self.pause)
-        self.slider.sliderReleased.connect(lambda: self.seek(self.slider.value()))
+        self.slider.sliderMoved.connect(self.preview_frame)
+        self.slider.sliderReleased.connect(lambda: self.seek(self.slider.sliderPosition()))
         self.slider.valueChanged.connect(self.timeline_changed)
         outer.addWidget(self.slider)
         self.transport = QWidget()
@@ -440,12 +450,21 @@ class MainWindow(QMainWindow):
         if self.analysis is not None and not self.slider.isSliderDown():
             self.seek(index)
 
+    def preview_frame(self, index):
+        if self.analysis is None or not self.slider.isSliderDown():
+            return
+        image = self.previews.get(index)
+        if image is None:
+            self.position.setText(f"Frame {index + 1} / {len(self.analysis.rows)} · Release to seek")
+            return
+        self.show_frame(self.request_id, index, image, preview=True)
+
     def frame_failed(self, request, message):
         if request == self.request_id:
             self.pause()
             QMessageBox.warning(self, "Video error", message)
 
-    def show_frame(self, request, index, image):
+    def show_frame(self, request, index, image, preview=False):
         if request != self.request_id:
             return
         self.index, self.image = index, image
@@ -501,6 +520,9 @@ class MainWindow(QMainWindow):
         seconds = row.stamp.elapsed_ns / 1e9
         self.position.setText(f"Frame {index + 1} / {len(self.analysis.rows)}   Index {index}   {seconds:.3f} s"
                               + (" (estimated timing)" if row.stamp.estimated else ""))
+        if preview:
+            self.position.setText(self.position.text() + " · Preview")
+            return
         self.slider.blockSignals(True)
         self.slider.setValue(index)
         self.slider.blockSignals(False)
@@ -627,6 +649,7 @@ class MainWindow(QMainWindow):
         self.reader_thread.quit()
         self.reader_thread.wait()
         self.reader_thread = None
+        self.previews.close()
         self.analysis = None
         self.stack.setCurrentIndex(0)
 
@@ -640,4 +663,5 @@ class MainWindow(QMainWindow):
             QMetaObject.invokeMethod(self.reader, "stop", Qt.ConnectionType.BlockingQueuedConnection)
             self.reader_thread.quit()
             self.reader_thread.wait()
+        self.previews.close()
         event.accept()

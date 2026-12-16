@@ -15,7 +15,7 @@ class Cancelled(Exception):
     pass
 
 
-def analyse(spec, cancel: Event, progress=lambda count, total: None):
+def analyse(spec, cancel: Event, progress=lambda count, total: None, *, previews=None):
     video = Path(spec.video)
     initial = video.stat()
     predictors = Predictors(spec.cnn, spec.baseline, spec.device)
@@ -61,6 +61,8 @@ def analyse(spec, cancel: Event, progress=lambda count, total: None):
             stamps.append(Stamp(index, frame.pts, frame.time_base, round(elapsed * 1_000_000_000), estimated))
             images.append(np.ascontiguousarray(frame.reformat(width=256, height=144,
                                                               format="rgb24", interpolation="BICUBIC").to_ndarray()))
+            if previews is not None:
+                previews.append(images[-1], frame.width, frame.height)
             if len(images) == 16:
                 flush()
         flush()

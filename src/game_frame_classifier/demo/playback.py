@@ -2,9 +2,52 @@
 
 from collections import OrderedDict
 from fractions import Fraction
+from io import BytesIO
+from tempfile import SpooledTemporaryFile
 
 import av
+from PIL import Image
 from PySide6.QtGui import QImage
+
+
+class PreviewCache:
+    """Store independently readable thumbnails, spilling long sessions to disk."""
+
+    def __init__(self):
+        self.file = SpooledTemporaryFile(max_size=48 * 1024 * 1024)
+        self.offsets = [0]
+
+    def append(self, rgb, width, height):
+        if self.file.closed:
+            return
+        try:
+            picture = Image.fromarray(rgb)
+            scale = min(picture.width / width, picture.height / height)
+            size = max(1, round(width * scale)), max(1, round(height * scale))
+            if size != picture.size:
+                picture = picture.resize(size)
+            encoded = BytesIO()
+            picture.save(encoded, format="JPEG", quality=85)
+            self.file.write(encoded.getbuffer())
+            self.offsets.append(self.file.tell())
+        except OSError:
+            # The original video remains usable if temporary storage runs out.
+            self.close()
+
+    def get(self, index):
+        if self.file.closed or not 0 <= index < len(self.offsets) - 1:
+            return None
+        try:
+            start, end = self.offsets[index:index + 2]
+            self.file.seek(start)
+            image = QImage.fromData(self.file.read(end - start))
+            return None if image.isNull() else image
+        except OSError:
+            return None
+
+    def close(self):
+        self.file.close()
+        self.offsets.clear()
 
 
 class FrameReader:

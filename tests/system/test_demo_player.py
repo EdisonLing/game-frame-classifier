@@ -46,6 +46,8 @@ def test_player_navigation_and_frame_identity(app, tmp_path):
                         "cpu", stat.st_size, stat.st_mtime_ns, rows)
     window = MainWindow()
     window.source = 0
+    for i in range(3):
+        window.previews.append(np.full((24, 32, 3), i * 90, dtype=np.uint8), 64, 48)
     window.show()
     window.analysis_ready(analysis)
 
@@ -53,7 +55,7 @@ def test_player_navigation_and_frame_identity(app, tmp_path):
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             app.processEvents()
-            if hasattr(window, "image") and window.index == index:
+            if hasattr(window, "image") and window.index == index and window.image.width() == 64:
                 return
             time.sleep(0.01)
         pytest.fail(f"frame {index} did not arrive")
@@ -86,12 +88,20 @@ def test_player_navigation_and_frame_identity(app, tmp_path):
     start = handle.center()
     end = QPoint(window.slider.width() - 8, start.y())
     QTest.mousePress(window.slider, Qt.MouseButton.LeftButton, pos=start)
+    request = window.request_id
     move = QMouseEvent(QEvent.Type.MouseMove, QPointF(end),
                        Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton,
                        Qt.KeyboardModifier.NoModifier)
     QApplication.sendEvent(window.slider, move)
+    assert window.slider.isSliderDown()
+    assert window.request_id == request
+    assert window.index == 2 and window.image.width() == 32
+    assert window.image.pixelColor(10, 10).red() > 140
+    assert "CNN  Valorant" in window.answers.text()
+    assert "Preview" in window.position.text()
     QTest.mouseRelease(window.slider, Qt.MouseButton.LeftButton, pos=end)
     wait_for(2)
+    assert "Preview" not in window.position.text()
     assert window.slider.value() == 2
     assert window.image.pixelColor(10, 10).red() > 140
     assert [window.speed.itemText(i) for i in range(window.speed.count())][-2:] == ["2×", "4×"]
@@ -99,6 +109,7 @@ def test_player_navigation_and_frame_identity(app, tmp_path):
     assert window.presentation
     window.leave_presentation()
     window.close()
+    assert window.previews.file.closed
 
 
 def test_new_session_stops_reader(app, tmp_path, monkeypatch):
