@@ -22,6 +22,14 @@ from .truth import compare, expand, parse_csv
 from .types import RunSpec
 
 
+def format_score(value):
+    if 0 < value < 0.0005:
+        return "<0.1%"
+    if 0.9995 < value < 1:
+        return ">99.9%"
+    return f"{value:.1%}"
+
+
 class AnalysisWorker(QObject):
     done = Signal(object)
     failed = Signal(str)
@@ -127,6 +135,8 @@ class MainWindow(QMainWindow):
     def make_setup(self):
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(12)
         title = QLabel("Game Frame Demo")
         title.setStyleSheet("font-size: 30px; font-weight: 600;")
         layout.addWidget(title)
@@ -158,6 +168,7 @@ class MainWindow(QMainWindow):
         form.addRow("Game", self.game)
         form.addRow("Ranges", self.csv_row)
         form.addRow("Device", self.device)
+        self.form = form
         layout.addLayout(form)
         layout.addWidget(QLabel("Only load baseline files from a trusted source."))
         self.status = QLabel("")
@@ -176,6 +187,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(page)
         self.base_row.hide()
         self.trust.hide()
+        self.form.labelForField(self.base_row).hide()
+        self.use_base.toggled.connect(self.form.labelForField(self.base_row).setVisible)
         self.cancel_button.hide()
         self.update_truth_controls()
         if getattr(sys, "frozen", False):
@@ -199,6 +212,8 @@ class MainWindow(QMainWindow):
     def update_truth_controls(self):
         self.game.setVisible(self.truth_mode.currentIndex() == 1)
         self.csv_row.setVisible(self.truth_mode.currentIndex() == 2)
+        self.form.labelForField(self.game).setVisible(self.truth_mode.currentIndex() == 1)
+        self.form.labelForField(self.csv_row).setVisible(self.truth_mode.currentIndex() == 2)
 
     def truth_source(self, labels):
         mode = self.truth_mode.currentIndex()
@@ -288,6 +303,7 @@ class MainWindow(QMainWindow):
     def make_player(self):
         page = QWidget()
         outer = QVBoxLayout(page)
+        outer.setContentsMargins(16, 16, 16, 16)
         self.toolbar = QWidget()
         tools = QHBoxLayout(self.toolbar)
         for title, action in [("New session", self.new_session), ("Edit labels", self.edit_labels), ("Summary", self.summary),
@@ -376,8 +392,8 @@ class MainWindow(QMainWindow):
         base = max(range(len(labels)), key=row.baseline.__getitem__) if row.baseline is not None else None
         name = lambda i: DISPLAY_NAMES.get(labels[i], labels[i]) if i is not None else "Unlabelled"
         verdict = lambda predicted: "" if truth is None else (" · Correct" if predicted == truth else " · Incorrect")
-        self.answers.setText(f"Ground truth  {name(truth)}     |     CNN  {name(cnn)}  {row.cnn[cnn]:.1%}{verdict(cnn)}"
-                             + (f"     |     Baseline  {name(base)}  {row.baseline[base]:.1%}{verdict(base)}" if base is not None else ""))
+        self.answers.setText(f"Ground truth  {name(truth)}     |     CNN  {name(cnn)}  {format_score(row.cnn[cnn])}{verdict(cnn)}"
+                             + (f"     |     Baseline  {name(base)}  {format_score(row.baseline[base])}{verdict(base)}" if base is not None else ""))
         shape = (labels, base is not None)
         if getattr(self, "prob_shape", None) != shape:
             while self.prob_grid.count():
@@ -412,7 +428,7 @@ class MainWindow(QMainWindow):
         for i, label in enumerate(labels):
             self.prob_names[i].setText(("True  " if i == truth else "") + name(i))
             for (text, bar), values in zip(self.prob_cells[i], (row.cnn, row.baseline)):
-                text.setText(f"{values[i]:.1%}")
+                text.setText(format_score(values[i]))
                 winner = cnn if values is row.cnn else base
                 text.setStyleSheet("font-weight: bold; text-decoration: underline;" if i == winner else "")
                 bar.setValue(round(values[i] * 1000))
@@ -421,12 +437,15 @@ class MainWindow(QMainWindow):
                               + (" (estimated timing)" if row.stamp.estimated else ""))
         self.slider.setValue(index)
         if self.playing:
+            now = time.monotonic()
+            self.play_deadline = max(getattr(self, "play_deadline", now), now)
             if index + 1 >= len(self.analysis.rows):
                 self.pause()
                 self.play_button.setText("Replay")
             else:
                 delta = self.analysis.rows[index + 1].stamp.elapsed_ns - row.stamp.elapsed_ns
-                self.timer.start(max(1, round(delta / 1e6 / [0.25, 0.5, 1][self.speed.currentIndex()])))
+                self.play_deadline += delta / 1e9 / [0.25, 0.5, 1][self.speed.currentIndex()]
+                self.timer.start(max(1, round((self.play_deadline - time.monotonic()) * 1000)))
 
     def render_image(self):
         if hasattr(self, "image"):
@@ -448,6 +467,7 @@ class MainWindow(QMainWindow):
             self.pause()
         else:
             self.playing = True
+            self.play_deadline = time.monotonic()
             self.play_button.setText("Pause")
             self.request_frame(0 if self.index == len(self.analysis.rows)-1 else self.index)
 

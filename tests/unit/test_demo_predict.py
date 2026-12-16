@@ -2,7 +2,8 @@ import json
 
 import numpy as np
 import pytest
-import torch
+torch = pytest.importorskip("torch")
+pytest.importorskip("torchvision")
 
 from game_frame_classifier.demo.predict import Predictors
 from game_frame_classifier.sourcing.labels import GAMES

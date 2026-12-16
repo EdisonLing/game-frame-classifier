@@ -1,9 +1,11 @@
 from fractions import Fraction
 from threading import Event
 
-import av
 import numpy as np
 import pytest
+av = pytest.importorskip("av")
+pytest.importorskip("torch")
+pytest.importorskip("torchvision")
 
 from game_frame_classifier.demo.analyse import Cancelled, analyse
 from game_frame_classifier.demo.types import RunSpec
